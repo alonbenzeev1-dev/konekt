@@ -6,6 +6,7 @@ import { NearbySkeleton } from '../components/Skeleton';
 import { IntentBar } from '../components/IntentBar';
 import { StudentCard, activityLabel, ctaBase, proximityLabel } from '../components/StudentCard';
 import { BottomSheet } from '../components/BottomSheet';
+import { LocationConsentCard } from '../components/PrivacyNotice';
 import { useConnectionLink } from '../hooks/useConnectionLink';
 import { FEW_PEOPLE, RADIUS_M } from '../hooks/useNearby';
 import { toast } from '../lib/notify';
@@ -29,13 +30,17 @@ interface Props {
   campusCount: number | null;
   inbox: Inbox;
   groups: GroupsData;
+  /** The location notice was acknowledged on this device (nothing starts before). */
+  privacyAck: boolean;
+  onPrivacyAck: () => void;
+  myLinkedIn: boolean;
   /** My own live status (null = none / expired) and how to change it. */
   myIntent: string | null;
   onSaveIntent: (value: string | null) => Promise<boolean>;
   onOpenChat: (chatId: string) => void;
 }
 
-export function Radar({ myId, visible, onShow, geo, users, scanned, campusCount, inbox, groups, myIntent, onSaveIntent, onOpenChat }: Props) {
+export function Radar({ myId, visible, onShow, geo, users, scanned, campusCount, inbox, groups, privacyAck, onPrivacyAck, myLinkedIn, myIntent, onSaveIntent, onOpenChat }: Props) {
   const [selected, setSelected] = useState<NearbyUser | null>(null);
   const [filter, setFilter] = useState<NearbyFilter>('all');
 
@@ -59,7 +64,9 @@ export function Radar({ myId, visible, onShow, geo, users, scanned, campusCount,
       <LiveStatusCard live={live} locating={locating} scanned={scanned} nearby={users.length} campusCount={campusCount} />
       {visible && <IntentBar saved={myIntent} onSave={onSaveIntent} />}
 
-      {!visible ? (
+      {visible && !privacyAck ? (
+        <LocationConsentCard onAck={onPrivacyAck} />
+      ) : !visible ? (
         <StateCard
           icon={<EyeOff size={24} />}
           title="את/ה מוסתר/ת"
@@ -140,6 +147,7 @@ export function Radar({ myId, visible, onShow, geo, users, scanned, campusCount,
             myId={myId}
             user={selected}
             inbox={inbox}
+            myLinkedIn={myLinkedIn}
             onOpenChat={(id) => {
               setSelected(null);
               onOpenChat(id);
@@ -393,12 +401,14 @@ function PersonSheet({
   myId,
   user,
   inbox,
+  myLinkedIn,
   onOpenChat,
   onBlocked,
 }: {
   myId: string;
   user: NearbyUser;
   inbox: Inbox;
+  myLinkedIn: boolean;
   onOpenChat: (chatId: string) => void;
   onBlocked: () => void;
 }) {
@@ -516,6 +526,12 @@ function PersonSheet({
         ))}
       </div>
       <p className="mt-3 text-center text-[11px] text-muted">הקישור נחשף רק אם {user.first_name} מאשר/ת, תוך שעתיים. אם {user.first_name} יבחר/תבחר לשתף גם את שלו/ה, גם הקישור שלך ייחשף אליו/ה.</p>
+
+      {!myLinkedIn && (
+        <p className="mt-2 rounded-xl border border-line bg-bg px-3 py-2 text-center text-[11px] leading-relaxed text-muted">
+          עוד אין לכם LinkedIn בפרופיל. אפשר להוסיף אותו בלשונית ״הפרופיל שלי״, כדי ש{user.first_name} יוכל/תוכל לבקש גם את שלכם.
+        </p>
+      )}
 
       <button onClick={block} className="mx-auto mt-4 block text-xs text-muted underline-offset-2 hover:text-danger hover:underline">
         חסימה (הדדית וקבועה)

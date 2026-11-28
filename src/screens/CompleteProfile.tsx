@@ -6,6 +6,7 @@ import { LinkFields } from '../components/LinkFields';
 import { TypewriterInput } from '../components/TypewriterInput';
 import { supabase } from '../lib/supabase';
 import { normalizeInstagram, normalizeLinkedIn } from '../lib/social';
+import { LOCATION_NOTICE, PrivacyLink, ROOM_NOTICE, VISIBLE_NOTICE, writePrivacyAck } from '../components/PrivacyNotice';
 import { importLinkedInAvatar, isInvalidLinkError, upsertProfile, uploadAvatar } from '../lib/profile';
 import { requestGeoPermission } from '../lib/geo';
 import { requestNotificationPermission, subscribeToPush, toast } from '../lib/notify';
@@ -34,16 +35,17 @@ export function CompleteProfile({ uid, initialName, linkedinPicture, onDone }: P
 
   const liNorm = normalizeLinkedIn(linkedin);
   const igNorm = instagram.trim() ? normalizeInstagram(instagram) : null;
-  const liBad = (tried || !!linkedin.trim()) && !liNorm;
+  const liBad = !!linkedin.trim() && !liNorm; // optional: only a value that is there must be valid
   const igBad = !!instagram.trim() && !igNorm;
-  const ready = name.trim().length > 0 && !!liNorm && !igBad;
+  const ready = name.trim().length > 0 && !liBad && !igBad;
 
   const submit = async () => {
     setTried(true);
     if (!ready) {
-      toast(!name.trim() ? 'מה השם הפרטי שלך?' : !liNorm ? 'צריך קישור תקין ל-LinkedIn' : 'שם המשתמש באינסטגרם לא תקין', 'error');
+      toast(!name.trim() ? 'מה השם הפרטי שלך?' : liBad ? 'קישור ה-LinkedIn לא תקין. אפשר גם להשאיר ריק ולהוסיף אחר כך.' : 'שם המשתמש באינסטגרם לא תקין', 'error');
       return;
     }
+    writePrivacyAck(); // the notice is right above this button
     // iOS: the permission prompt must start inside the tap, before any await.
     const permP = requestNotificationPermission();
     try {
@@ -163,6 +165,12 @@ export function CompleteProfile({ uid, initialName, linkedinPicture, onDone }: P
       </main>
 
       <footer className="py-5 safe-bottom">
+        <section aria-label="שקיפות לגבי המידע שלכם" className="mb-3 rounded-2xl border border-line bg-card p-3.5 text-start text-[12px] leading-relaxed text-ink/80">
+          <p>{VISIBLE_NOTICE}</p>
+          <p className="mt-1.5">{LOCATION_NOTICE}</p>
+          <p className="mt-1.5">{ROOM_NOTICE}</p>
+          <div className="-mb-2 mt-1 flex"><PrivacyLink /></div>
+        </section>
         <button onClick={submit} disabled={!!busy} className="btn-primary flex w-full items-center justify-center gap-2 py-4 text-lg">
           {busy ? (<><Loader2 size={20} className="animate-spin" />{busy}</>) : 'הפעל את KONEKT'}
         </button>

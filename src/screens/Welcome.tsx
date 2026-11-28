@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { Copy, Linkedin, Loader2, Lock, MapPin, UserCheck } from 'lucide-react';
 import { KonektLogo } from '../components/KonektLogo';
+import { PrivacyLink } from '../components/PrivacyNotice';
 import { signInWithLinkedIn } from '../lib/supabase';
 import { toast } from '../lib/notify';
 import { copyText, inAppBrowserName } from '../lib/inapp';
@@ -104,8 +105,9 @@ export function Welcome() {
         </button>
         <p className="mt-3 flex items-center justify-center gap-1.5 text-center text-xs leading-relaxed text-muted">
           <Lock size={12} className="shrink-0" />
-          מ-LinkedIn נקבל רק שם ותמונה. שום דבר לא מתפרסם בפרופיל שלך.
+          מ-LinkedIn נקבל שם, תמונה ואימייל, להתחברות בלבד. שום דבר לא מתפרסם בפרופיל שלך.
         </p>
+        <div className="flex justify-center"><PrivacyLink /></div>
       </footer>
     </div>
   );

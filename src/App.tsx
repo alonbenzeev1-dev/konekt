@@ -27,6 +27,7 @@ import { useNow } from './hooks/useNow';
 import { isConfigured, linkedInIdentity, supabase } from './lib/supabase';
 import { fetchMyProfile, setVisible } from './lib/profile';
 import { subscribeToPush, toast } from './lib/notify';
+import { readPrivacyAck, writePrivacyAck } from './components/PrivacyNotice';
 import { msLeft } from './lib/time';
 import { capturePendingJoin, markJoinAuto } from './lib/invite';
 import { activeIntent } from './lib/intent';
@@ -136,8 +137,10 @@ function Main({ profile, onProfile, onSignedOut }: { profile: MyProfile; onProfi
   const guide = useGuide(profile, onProfile); // first time in the app, remembered on the profile
   const visible = profile.is_visible;
 
-  const { coords, status: geo } = usePresence(profile.id, visible);
-  const { users, campusCount, scanned } = useNearby(coords, visible);
+  const [privacyAck, setPrivacyAck] = useState(readPrivacyAck);
+  const live = visible && privacyAck; // no GPS and no discovery until the transparency notice was acknowledged
+  const { coords, status: geo } = usePresence(profile.id, live);
+  const { users, campusCount, scanned } = useNearby(coords, live);
   const inbox = useInbox(profile.id);
   const groups = useGroups(profile.id, groupId);
   const candidates = useGroupCandidates(profile.id, inbox, visible ? users : []);
@@ -249,6 +252,12 @@ function Main({ profile, onProfile, onSignedOut }: { profile: MyProfile; onProfi
             campusCount={campusCount}
             inbox={inbox}
             groups={groups}
+            privacyAck={privacyAck}
+            onPrivacyAck={() => {
+              writePrivacyAck();
+              setPrivacyAck(true);
+            }}
+            myLinkedIn={!!profile.linkedin_url}
             myIntent={activeIntent(profile)}
             onSaveIntent={saveIntent}
             onOpenChat={setChatId}

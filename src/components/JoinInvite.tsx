@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { Loader2, MapPin, Users } from 'lucide-react';
 import { BottomSheet } from './BottomSheet';
+import { PrivacyLink, ROOM_NOTICE } from './PrivacyNotice';
 import { clearPendingJoin, getPendingJoin, isJoinAuto } from '../lib/invite';
 import { toast } from '../lib/notify';
 import type { GroupsData, InvitePreview } from '../hooks/useGroups';
@@ -78,8 +79,10 @@ export function JoinInvite({ groups, onJoined }: { groups: GroupsData; onJoined:
           )}
           {preview.description && <p dir="auto" className="mx-auto mt-2 max-w-[300px] text-sm leading-relaxed text-ink/70">{preview.description}</p>}
           <p className="mt-2 text-sm text-muted">
-            <span className="font-bold text-ink tabular-nums">{preview.member_count}</span> חברים בחדר. כולם יראו את השם והתמונה שלכם.
+            <span className="font-bold text-ink tabular-nums">{preview.member_count}</span> חברים בחדר.
           </p>
+          <p className="mx-auto mt-2 max-w-[320px] rounded-xl border border-line bg-bg px-3 py-2 text-start text-xs leading-relaxed text-ink/80">{ROOM_NOTICE}</p>
+          <div className="flex justify-center"><PrivacyLink /></div>
           <button onClick={() => void join()} disabled={joining} className="btn-primary mt-5 flex w-full items-center justify-center gap-2 text-base">
             {joining ? <Loader2 size={18} className="animate-spin" /> : <Users size={18} />}
             הצטרף וכניסה לחדר

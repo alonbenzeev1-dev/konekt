@@ -109,13 +109,13 @@ export function LinkFields(p: Props) {
     <div className="space-y-3">
       <div>
         <span className="mb-1.5 flex items-center gap-1.5 text-xs font-bold text-ink">
-          קישור לפרופיל LinkedIn <span className="font-normal text-muted">(חובה)</span>
+          קישור לפרופיל LinkedIn <span className="font-normal text-muted">(לא חובה, אפשר גם אחר כך)</span>
         </span>
 
         {autoCapture && (
           <ol className="mb-2.5 space-y-1.5 rounded-2xl border border-[#0A66C2]/20 bg-[#0A66C2]/5 p-3 text-start">
             {[
-              ['שלב 1', 'לחצו על "פתח את הפרופיל שלי בלינקדאין"'],
+              ['שלב 1', 'לחצו על "פתח את הלינקדאין שלי"'],
               ['שלב 2', 'באפליקציית לינקדאין לחצו על ⋯ (עוד) ← שתף פרופיל ← העתק קישור'],
               ['שלב 3', 'חזרו לכאן — הקישור יודבק אוטומטית'],
             ].map(([n, t], k) => (
@@ -141,7 +141,7 @@ export function LinkFields(p: Props) {
             className="flex items-center justify-center gap-1.5 rounded-xl bg-[#0A66C2] px-3 py-2.5 text-sm font-bold text-white shadow-md transition-transform active:scale-[0.98]"
           >
             <ExternalLink size={15} />
-            1. פתח את הפרופיל שלי בלינקדאין
+            פתח את הלינקדאין שלי
           </a>
           <button
             type="button"
@@ -149,7 +149,7 @@ export function LinkFields(p: Props) {
             className="btn-ghost flex items-center justify-center gap-1.5 px-3 py-2.5 text-sm font-bold"
           >
             <ClipboardPaste size={15} />
-            2. הדבק קישור שהועתק
+            הדבק קישור שהועתק
           </button>
         </div>
 
@@ -159,7 +159,7 @@ export function LinkFields(p: Props) {
           icon={<Linkedin size={17} className="text-[#0A66C2]" />}
           error={p.linkedinError}
           inputMode="url"
-          placeholder="השם-שלך"
+          placeholder="alon-ben-zeev"
           value={linkedinSlug(linkedin)}
           onChange={(e) => onLinkedin(e.target.value)}
         />
@@ -168,7 +168,7 @@ export function LinkFields(p: Props) {
           בלינקדאין לחץ על <span className="font-bold text-ink">⋯ (עוד)</span> ← <span className="font-bold text-ink">שתף פרופיל</span> ← <span className="font-bold text-ink">העתק קישור</span>, וחזור לכאן.
         </p>
         )}
-        {p.linkedinError && <span className="mt-1 block text-xs text-danger">הדביקו קישור בפורמט linkedin.com/in/השם-שלכם</span>}
+        {p.linkedinError && <span className="mt-1 block text-xs text-danger">הדביקו את הקישור או רק את שם המשתמש, למשל alon-ben-zeev</span>}
       </div>
 
       <label className="block">

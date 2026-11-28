@@ -8,6 +8,8 @@ import { TypewriterInput } from '../components/TypewriterInput';
 import { activeIntent } from '../lib/intent';
 import { VisibilityToggle } from '../components/VisibilityToggle';
 import { PushCard } from '../components/PushCard';
+import { DeleteAccountSheet } from '../components/DeleteAccountSheet';
+import { PrivacyLink } from '../components/PrivacyNotice';
 import { supabase } from '../lib/supabase';
 import { toast } from '../lib/notify';
 import { normalizeInstagram, normalizeLinkedIn } from '../lib/social';
@@ -31,10 +33,11 @@ export function Profile({ profile, onProfile, visible, onToggle, onSignedOut }: 
   const [tags, setTags] = useState<string[]>(profile.tags ?? []);
   const [photoBusy, setPhotoBusy] = useState(false);
   const [saving, setSaving] = useState(false);
+  const [deleting, setDeleting] = useState(false);
 
   const liNorm = normalizeLinkedIn(linkedin);
   const igNorm = instagram.trim() ? normalizeInstagram(instagram) : null;
-  const liBad = !liNorm;
+  const liBad = !!linkedin.trim() && !liNorm;
   const igBad = !!instagram.trim() && !igNorm;
   const tagsKey = (t: string[]) => [...t].sort().join('|');
   const tagsChanged = tagsKey(tags) !== tagsKey(profile.tags ?? []);
@@ -83,18 +86,10 @@ export function Profile({ profile, onProfile, visible, onToggle, onSignedOut }: 
       onProfile(p);
       toast('נשמר', 'success');
     } catch (e) {
-      toast(isInvalidLinkError(e) ? 'הקישור לא תקין. הדביקו קישור בפורמט linkedin.com/in/השם-שלכם' : 'השמירה נכשלה', 'error');
+      toast(isInvalidLinkError(e) ? 'הקישור לא תקין. הדביקו את הקישור או רק את שם המשתמש' : 'השמירה נכשלה', 'error');
     } finally {
       setSaving(false);
     }
-  };
-
-  const deleteMe = async () => {
-    if (!window.confirm('למחוק את הפרופיל, הצ׳אטים והבקשות שלך? אי אפשר לבטל.')) return;
-    const { error } = await supabase.from('profiles').delete().eq('id', profile.id);
-    if (error) return toast('המחיקה נכשלה', 'error');
-    await supabase.auth.signOut();
-    onSignedOut();
   };
 
   const signOut = async () => {
@@ -195,6 +190,11 @@ export function Profile({ profile, onProfile, visible, onToggle, onSignedOut }: 
           </div>
         </div>
         <div className="mt-4">
+          {!profile.linkedin_url && (
+            <p className="mb-3 rounded-xl border border-primary/20 bg-primary-soft/60 px-3 py-2 text-xs leading-relaxed text-ink/80">
+              עוד לא הוספתם LinkedIn. עם קישור, אחרים יכולים לבקש חיבור אליכם, ואתם יכולים לשתף אותו בחדרים ובאישור בקשות.
+            </p>
+          )}
           <LinkFields linkedin={linkedin} onLinkedin={setLinkedin} instagram={instagram} onInstagram={setInstagram} linkedinError={liBad} instagramError={igBad} />
         </div>
         <button onClick={save} disabled={!dirty || saving} className="btn-primary mt-5 flex w-full items-center justify-center gap-2 py-3">
@@ -220,10 +220,16 @@ export function Profile({ profile, onProfile, visible, onToggle, onSignedOut }: 
         <button onClick={signOut} className="flex items-center gap-1.5 text-xs text-muted hover:text-ink">
           <LogOut size={13} /> התנתקות
         </button>
-        <button onClick={deleteMe} className="flex items-center gap-1.5 text-xs text-muted hover:text-danger">
-          <Trash2 size={13} /> מחיקת הפרופיל
-        </button>
+        <PrivacyLink />
       </div>
+
+      <button
+        onClick={() => setDeleting(true)}
+        className="flex min-h-[44px] w-full items-center justify-center gap-2 rounded-2xl border border-danger/30 bg-card px-4 text-sm font-bold text-danger transition-transform active:scale-[0.98]"
+      >
+        <Trash2 size={16} /> מחיקת חשבון ונתונים לצמיתות
+      </button>
+      <DeleteAccountSheet open={deleting} onClose={() => setDeleting(false)} userId={profile.id} onDeleted={onSignedOut} />
       <p className="text-center text-[10px] text-muted/70">KONEKT MVP · v0.2 · פשוט תתחברו.</p>
     </div>
   );
