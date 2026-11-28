@@ -8,6 +8,7 @@ import { TypewriterInput } from '../components/TypewriterInput';
 import { activeIntent } from '../lib/intent';
 import { VisibilityToggle } from '../components/VisibilityToggle';
 import { PushCard } from '../components/PushCard';
+import { AppQrButton } from '../components/AppQrSheet';
 import { DeleteAccountSheet } from '../components/DeleteAccountSheet';
 import { PrivacyLink } from '../components/PrivacyNotice';
 import { supabase } from '../lib/supabase';
@@ -213,6 +214,8 @@ export function Profile({ profile, onProfile, visible, onToggle, onSignedOut }: 
       </section>
 
       <PushCard userId={profile.id} />
+
+      <AppQrButton className="w-full" />
 
       <Feedback userId={profile.id} />
 

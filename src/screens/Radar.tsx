@@ -7,6 +7,7 @@ import { IntentBar } from '../components/IntentBar';
 import { StudentCard, activityLabel, ctaBase, proximityLabel } from '../components/StudentCard';
 import { BottomSheet } from '../components/BottomSheet';
 import { LocationConsentCard } from '../components/PrivacyNotice';
+import { AppQrButton } from '../components/AppQrSheet';
 import { useConnectionLink } from '../hooks/useConnectionLink';
 import { FEW_PEOPLE, RADIUS_M } from '../hooks/useNearby';
 import { toast } from '../lib/notify';
@@ -228,7 +229,12 @@ function LiveStatusCard({
           </button>
         )}
       </div>
-      {live && <p className="mt-3 border-t border-line pt-2.5 text-[11px] text-muted">השאר מיקום פעיל כדי שחברים בקמפוס יראו אותך</p>}
+      {live && (
+        <div className="mt-3 flex items-center gap-3 border-t border-line pt-2">
+          <p className="min-w-0 flex-1 text-[11px] leading-snug text-muted">השאר מיקום פעיל כדי שחברים בקמפוס יראו אותך</p>
+          <AppQrButton />
+        </div>
+      )}
     </section>
   );
 }
