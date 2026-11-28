@@ -19,6 +19,21 @@ export function usePresence(userId: string | null, visible: boolean) {
   const [pageVisible, setPageVisible] = useState(() => document.visibilityState === "visible");
   const lastWrite = useRef<{ lat: number; lng: number; at: number } | null>(null);
   const latest = useRef<Coords | null>(null);
+  const [attempt, setAttempt] = useState(0);
+
+  // Allowed in the browser / phone settings while the app is open: start again by itself
+  useEffect(() => {
+    let st: PermissionStatus | null = null;
+    navigator.permissions?.query({ name: 'geolocation' }).then((s) => {
+      st = s;
+      s.onchange = () => {
+        if (s.state !== 'denied') setAttempt((n) => n + 1);
+      };
+    }).catch(() => undefined);
+    return () => {
+      if (st) st.onchange = null;
+    };
+  }, []);
 
   useEffect(() => {
     const onVis = () => setPageVisible(document.visibilityState === 'visible');
@@ -80,7 +95,10 @@ export function usePresence(userId: string | null, visible: boolean) {
       navigator.geolocation.clearWatch(watchId);
       clearInterval(beat);
     };
-  }, [userId, visible, pageVisible]);
+  }, [userId, visible, pageVisible, attempt]);
 
-  return { coords, status };
+  /** "Try again" button: asks for a fresh fix (the prompt shows again where the browser still allows it). */
+  const retry = () => setAttempt((n) => n + 1);
+
+  return { coords, status, retry };
 }

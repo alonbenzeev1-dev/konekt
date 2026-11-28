@@ -33,6 +33,8 @@ interface Props {
   /** The location notice was acknowledged on this device (nothing starts before). */
   privacyAck: boolean;
   onPrivacyAck: () => void;
+  /** After a denied / failed location request: try again (also re-checks the permission). */
+  onRetryGeo: () => void;
   myLinkedIn: boolean;
   /** My own live status (null = none / expired) and how to change it. */
   myIntent: string | null;
@@ -40,7 +42,7 @@ interface Props {
   onOpenChat: (chatId: string) => void;
 }
 
-export function Radar({ myId, visible, onShow, geo, users, scanned, campusCount, inbox, groups, privacyAck, onPrivacyAck, myLinkedIn, myIntent, onSaveIntent, onOpenChat }: Props) {
+export function Radar({ myId, visible, onShow, geo, users, scanned, campusCount, inbox, groups, privacyAck, onPrivacyAck, onRetryGeo, myLinkedIn, myIntent, onSaveIntent, onOpenChat }: Props) {
   const [selected, setSelected] = useState<NearbyUser | null>(null);
   const [filter, setFilter] = useState<NearbyFilter>('all');
 
@@ -77,10 +79,16 @@ export function Radar({ myId, visible, onShow, geo, users, scanned, campusCount,
         <StateCard
           icon={<MapPinOff size={24} />}
           title="אין הרשאת מיקום"
-          body="כדי לראות מי סביבך צריך לאשר מיקום: הגדרות הדפדפן ← הרשאות אתר ← מיקום ← אפשר. אחר כך רעננו את הדף."
+          body="כדי לראות מי סביבך צריך לאשר מיקום: הגדרות הדפדפן ← הרשאות אתר ← מיקום ← אפשר. אחר כך חזרו לכאן ולחצו ״נסו שוב״."
+          action={<button onClick={onRetryGeo} className="btn-primary mt-4 min-h-[44px] px-6 py-3">נסו שוב</button>}
         />
       ) : geo === 'unavailable' ? (
-        <StateCard icon={<MapPinOff size={24} />} title="לא מצליחים לאתר מיקום" body="בדקו שה-GPS פעיל ושאין מצב חיסכון סוללה קיצוני." />
+        <StateCard
+          icon={<MapPinOff size={24} />}
+          title="לא מצליחים לאתר מיקום"
+          body="בדקו שה-GPS פעיל ושאין מצב חיסכון סוללה קיצוני."
+          action={<button onClick={onRetryGeo} className="btn-primary mt-4 min-h-[44px] px-6 py-3">נסו שוב</button>}
+        />
       ) : geo !== 'ok' || !scanned ? (
         <NearbySkeleton />
       ) : (

@@ -38,7 +38,7 @@ export function normalizeLinkedIn(input: string): string | null {
     try {
       const u = new URL(/^https?:\/\//i.test(v) ? v : 'https://' + v.replace(/^\/+/, ''));
       if (!/(^|\.)linkedin\.com$/i.test(u.hostname)) return null;
-      slug = u.pathname.match(/^\/in\/([^/]+)/i)?.[1] ?? null; // first path segment only
+      slug = u.pathname.match(/^\/(?:mwlite\/)?in\/([^/]+)/i)?.[1] ?? null; // first path segment only; /mwlite/in/ is LinkedIn's mobile-lite site
     } catch {
       return null;
     }
@@ -49,7 +49,7 @@ export function normalizeLinkedIn(input: string): string | null {
 
 /** Finds a LinkedIn profile link inside arbitrary clipboard text ("Check out my profile https://…"). */
 export function extractLinkedIn(text: string): string | null {
-  const m = clean(text).match(/(?:https?:\/\/)?(?:[\w-]+\.)?linkedin\.com\/in\/[^\s/?#<>"')\]]+/i);
+  const m = clean(text).match(/(?:https?:\/\/)?(?:[\w-]+\.)?linkedin\.com\/(?:mwlite\/)?in\/[^\s/?#<>"')\]]+/i);
   return m ? normalizeLinkedIn(m[0]) : null;
 }
 

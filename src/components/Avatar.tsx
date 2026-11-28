@@ -1,3 +1,4 @@
+import { useEffect, useState } from 'react';
 import { avatarTint, initialOf } from '../lib/avatar';
 
 interface Props {
@@ -11,16 +12,19 @@ interface Props {
 export function Avatar({ url, name, size = 56, ring = false, live = false }: Props) {
   const dot = Math.max(10, Math.round(size * 0.24));
   const tint = avatarTint(name);
+  const [broken, setBroken] = useState(false);
+  useEffect(() => setBroken(false), [url]);
+  const src = url && !broken ? url : null;
   return (
     <span className="relative inline-block shrink-0" style={{ width: size, height: size }}>
       <span
         className={`block h-full w-full overflow-hidden rounded-full shadow-sm ${
           ring ? 'ring-2 ring-primary ring-offset-2 ring-offset-card' : 'ring-1 ring-black/5'
         }`}
-        style={url ? undefined : { background: tint.background }}
+        style={src ? undefined : { background: tint.background }}
       >
-        {url ? (
-          <img src={url} alt={name} className="h-full w-full object-cover" loading="lazy" draggable={false} referrerPolicy="no-referrer" />
+        {src ? (
+          <img src={src} alt={name} onError={() => setBroken(true)} className="h-full w-full object-cover" loading="lazy" draggable={false} referrerPolicy="no-referrer" />
         ) : (
           <span className="flex h-full w-full items-center justify-center font-extrabold" style={{ fontSize: size * 0.4, color: tint.color }}>
             {initialOf(name)}

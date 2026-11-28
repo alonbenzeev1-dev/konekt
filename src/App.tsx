@@ -139,7 +139,7 @@ function Main({ profile, onProfile, onSignedOut }: { profile: MyProfile; onProfi
 
   const [privacyAck, setPrivacyAck] = useState(readPrivacyAck);
   const live = visible && privacyAck; // no GPS and no discovery until the transparency notice was acknowledged
-  const { coords, status: geo } = usePresence(profile.id, live);
+  const { coords, status: geo, retry: retryGeo } = usePresence(profile.id, live);
   const { users, campusCount, scanned } = useNearby(coords, live);
   const inbox = useInbox(profile.id);
   const groups = useGroups(profile.id, groupId);
@@ -252,6 +252,7 @@ function Main({ profile, onProfile, onSignedOut }: { profile: MyProfile; onProfi
             campusCount={campusCount}
             inbox={inbox}
             groups={groups}
+            onRetryGeo={retryGeo}
             privacyAck={privacyAck}
             onPrivacyAck={() => {
               writePrivacyAck();
