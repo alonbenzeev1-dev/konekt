@@ -9,6 +9,7 @@ import { normalizeInstagram, normalizeLinkedIn } from '../lib/social';
 import { LOCATION_NOTICE, PrivacyLink, ROOM_NOTICE, VISIBLE_NOTICE, writePrivacyAck } from '../components/PrivacyNotice';
 import { importLinkedInAvatar, isInvalidLinkError, upsertProfile, uploadAvatar } from '../lib/profile';
 import { requestGeoPermission } from '../lib/geo';
+import { getPendingJoin } from '../lib/invite';
 import { requestNotificationPermission, subscribeToPush, toast } from '../lib/notify';
 import type { MyProfile } from '../lib/types';
 
@@ -30,13 +31,15 @@ export function CompleteProfile({ uid, initialName, linkedinPicture, onDone }: P
   const [preview, setPreview] = useState<string | null>(linkedinPicture);
   const [busy, setBusy] = useState<string | null>(null);
   const [tried, setTried] = useState(false);
+  // arrived through a room invite (QR / ?join=): LinkedIn can wait, so nobody is stopped at the door
+  const [viaInvite] = useState(() => !!getPendingJoin());
 
   useEffect(() => () => { if (file && preview) URL.revokeObjectURL(preview); }, [file, preview]);
 
   const liNorm = normalizeLinkedIn(linkedin);
   const igNorm = instagram.trim() ? normalizeInstagram(instagram) : null;
   const liMissing = !linkedin.trim();
-  const liBad = !liNorm;
+  const liBad = liMissing ? !viaInvite : !liNorm; // required, except through a room invite; a value that is typed must always be valid
   const igBad = !!instagram.trim() && !igNorm;
   const ready = name.trim().length > 0 && !liBad && !igBad;
 
@@ -174,7 +177,7 @@ export function CompleteProfile({ uid, initialName, linkedinPicture, onDone }: P
             onInstagram={setInstagram}
             linkedinError={tried && liBad}
             instagramError={igBad}
-            required
+            required={!viaInvite}
             autoCapture
           />
         </section>
