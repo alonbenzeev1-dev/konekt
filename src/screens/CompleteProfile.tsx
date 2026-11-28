@@ -19,7 +19,7 @@ interface Props {
   onDone: (p: MyProfile) => void;
 }
 
-/** Right after LinkedIn login: confirm name, short headline, paste LinkedIn URL, optional Instagram. */
+/** Right after LinkedIn login: confirm name, short headline, paste LinkedIn URL (required), optional Instagram. */
 export function CompleteProfile({ uid, initialName, linkedinPicture, onDone }: Props) {
   const [name, setName] = useState(initialName);
   const [headline, setHeadline] = useState('');
@@ -35,18 +35,27 @@ export function CompleteProfile({ uid, initialName, linkedinPicture, onDone }: P
 
   const liNorm = normalizeLinkedIn(linkedin);
   const igNorm = instagram.trim() ? normalizeInstagram(instagram) : null;
-  const liBad = !!linkedin.trim() && !liNorm; // optional: only a value that is there must be valid
+  const liMissing = !linkedin.trim();
+  const liBad = !liNorm;
   const igBad = !!instagram.trim() && !igNorm;
   const ready = name.trim().length > 0 && !liBad && !igBad;
 
   const submit = async () => {
     setTried(true);
     if (!ready) {
-      toast(!name.trim() ? 'מה השם הפרטי שלך?' : liBad ? 'קישור ה-LinkedIn לא תקין. אפשר גם להשאיר ריק ולהוסיף אחר כך.' : 'שם המשתמש באינסטגרם לא תקין', 'error');
+      toast(
+        !name.trim()
+          ? 'מה השם הפרטי שלך?'
+          : liMissing
+            ? 'חובה להדביק קישור לפרופיל LinkedIn כדי להצטרף'
+            : liBad
+              ? 'קישור ה-LinkedIn לא תקין. הדביקו קישור בפורמט linkedin.com/in/השם-שלכם'
+              : 'שם המשתמש באינסטגרם לא תקין',
+        'error',
+      );
       return;
     }
-    writePrivacyAck(); // the notice is right above this button
-    // iOS: the permission prompt must start inside the tap, before any await.
+    writePrivacyAck();
     const permP = requestNotificationPermission();
     try {
       setBusy('מבקש מיקום…');
@@ -61,7 +70,6 @@ export function CompleteProfile({ uid, initialName, linkedinPicture, onDone }: P
       let profile = await upsertProfile(uid, {
         first_name: name.trim().slice(0, 30),
         headline: headline.trim().slice(0, 60) || null,
-        // only sent when filled in, so sign-up still works before the current_intent migration
         ...(intent.trim() ? { current_intent: intent.trim().slice(0, 60) } : {}),
         linkedin_url: liNorm,
         instagram_handle: igNorm,
@@ -100,7 +108,6 @@ export function CompleteProfile({ uid, initialName, linkedinPicture, onDone }: P
         </button>
       </header>
 
-      {/* where the student is in the sign-up: signed in -> profile (here) -> in the app */}
       <ol aria-label="התקדמות" className="mt-3 flex items-center gap-2">
         <li className="flex items-center gap-1.5 text-xs font-bold text-live">
           <span className="flex h-5 w-5 items-center justify-center rounded-full bg-live text-white"><Check size={12} strokeWidth={3} /></span>
@@ -160,7 +167,16 @@ export function CompleteProfile({ uid, initialName, linkedinPicture, onDone }: P
 
         <section className="card rounded-2xl p-4">
           <h2 className="mb-3 text-sm font-bold text-ink">הקישורים שלך</h2>
-          <LinkFields linkedin={linkedin} onLinkedin={setLinkedin} instagram={instagram} onInstagram={setInstagram} linkedinError={liBad} instagramError={igBad} autoCapture />
+          <LinkFields
+            linkedin={linkedin}
+            onLinkedin={setLinkedin}
+            instagram={instagram}
+            onInstagram={setInstagram}
+            linkedinError={tried && liBad}
+            instagramError={igBad}
+            required
+            autoCapture
+          />
         </section>
       </main>
 

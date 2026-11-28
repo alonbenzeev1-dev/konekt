@@ -1,5 +1,5 @@
 import { useEffect, useRef } from 'react';
-import { ClipboardPaste, ExternalLink, Instagram, Linkedin, Lock } from 'lucide-react';
+import { CheckCircle2, ClipboardPaste, ExternalLink, Instagram, Linkedin, Lock } from 'lucide-react';
 import { toast } from '../lib/notify';
 import { extractLinkedIn, normalizeInstagram, normalizeLinkedIn } from '../lib/social';
 
@@ -14,11 +14,11 @@ interface Props {
   onInstagram: (v: string) => void;
   linkedinError?: boolean;
   instagramError?: boolean;
-  /** Onboarding: when the user returns to the tab after opening LinkedIn, pick the link off the clipboard. */
+  required?: boolean;
+  /** Onboarding: pick a LinkedIn profile link off the clipboard automatically on mount or return to tab. */
   autoCapture?: boolean;
 }
 
-/** The part after the visual prefix: a pasted URL collapses to its slug. */
 const linkedinSlug = (v: string) => {
   const n = normalizeLinkedIn(v);
   return n ? n.slice(LI_PREFIX.length) : v;
@@ -54,18 +54,15 @@ function PrefixInput({
 }
 
 export function LinkFields(p: Props) {
-  const openedLinkedin = useRef(false);
   const inputRef = useRef<HTMLInputElement>(null);
   const lastAuto = useRef('');
-  const { linkedin, onLinkedin, autoCapture } = p;
+  const { linkedin, onLinkedin, autoCapture, required } = p;
   const linkedinValid = !!normalizeLinkedIn(linkedin);
 
-  // Back from the LinkedIn app/tab with a profile link copied → fill it in, gently:
-  // only after the user tapped "open my profile", and only for a link we have not used yet.
   useEffect(() => {
     if (!autoCapture || linkedinValid) return;
     const check = async () => {
-      if (!openedLinkedin.current || document.visibilityState !== 'visible') return;
+      if (document.visibilityState !== 'visible') return;
       try {
         const url = extractLinkedIn(await navigator.clipboard.readText());
         if (url && url !== lastAuto.current) {
@@ -74,9 +71,10 @@ export function LinkFields(p: Props) {
           toast('הקישור זוהה והודבק אוטומטית!', 'success');
         }
       } catch {
-        /* clipboard blocked: the manual button still works */
+        /* clipboard blocked: manual paste button still works */
       }
     };
+    void check();
     document.addEventListener('visibilitychange', check);
     window.addEventListener('focus', check);
     return () => {
@@ -85,8 +83,6 @@ export function LinkFields(p: Props) {
     };
   }, [autoCapture, linkedinValid, onLinkedin]);
 
-  // iOS Safari / WebViews often refuse clipboard reads (or the user dismisses the "Paste" bubble):
-  // never fail silently, put the cursor in the field so a long-press → Paste works.
   const pasteByHand = (msg: string) => {
     toast(msg, 'info');
     inputRef.current?.focus();
@@ -108,11 +104,23 @@ export function LinkFields(p: Props) {
   return (
     <div className="space-y-3">
       <div>
-        <span className="mb-1.5 flex items-center gap-1.5 text-xs font-bold text-ink">
-          קישור לפרופיל LinkedIn <span className="font-normal text-muted">(לא חובה, אפשר גם אחר כך)</span>
+        <span className="mb-1.5 flex items-center justify-between text-xs font-bold text-ink">
+          <span className="flex items-center gap-1.5">
+            קישור לפרופיל LinkedIn{' '}
+            {required ? (
+              <span className="text-cta">*</span>
+            ) : (
+              <span className="font-normal text-muted">(לא חובה, אפשר גם אחר כך)</span>
+            )}
+          </span>
+          {linkedinValid && (
+            <span className="inline-flex items-center gap-1 text-[11px] font-bold text-live">
+              <CheckCircle2 size={13} /> תקין
+            </span>
+          )}
         </span>
 
-        {autoCapture && (
+        {autoCapture && !linkedinValid && (
           <ol className="mb-2.5 space-y-1.5 rounded-2xl border border-[#0A66C2]/20 bg-[#0A66C2]/5 p-3 text-start">
             {[
               ['שלב 1', 'לחצו על "פתח את הלינקדאין שלי"'],
@@ -135,9 +143,6 @@ export function LinkFields(p: Props) {
             href={LI_ME}
             target="_blank"
             rel="noopener noreferrer"
-            onClick={() => {
-              openedLinkedin.current = true;
-            }}
             className="flex items-center justify-center gap-1.5 rounded-xl bg-[#0A66C2] px-3 py-2.5 text-sm font-bold text-white shadow-md transition-transform active:scale-[0.98]"
           >
             <ExternalLink size={15} />
@@ -164,11 +169,15 @@ export function LinkFields(p: Props) {
           onChange={(e) => onLinkedin(e.target.value)}
         />
         {!autoCapture && (
-        <p className="mt-1.5 text-[11px] leading-snug text-muted">
-          בלינקדאין לחץ על <span className="font-bold text-ink">⋯ (עוד)</span> ← <span className="font-bold text-ink">שתף פרופיל</span> ← <span className="font-bold text-ink">העתק קישור</span>, וחזור לכאן.
-        </p>
+          <p className="mt-1.5 text-[11px] leading-snug text-muted">
+            בלינקדאין לחץ על <span className="font-bold text-ink">⋯ (עוד)</span> ← <span className="font-bold text-ink">שתף פרופיל</span> ← <span className="font-bold text-ink">העתק קישור</span>, וחזור לכאן.
+          </p>
         )}
-        {p.linkedinError && <span className="mt-1 block text-xs text-danger">הדביקו את הקישור או רק את שם המשתמש, למשל alon-ben-zeev</span>}
+        {p.linkedinError && (
+          <span className="mt-1 block text-xs text-danger">
+            יש להדביק קישור תקין לפרופיל LinkedIn (או רק את שם המשתמש, למשל alon-ben-zeev)
+          </span>
+        )}
       </div>
 
       <label className="block">
