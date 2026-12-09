@@ -161,6 +161,27 @@ export function useInbox(userId: string | null) {
     };
   }, [userId, loadPeople, load]);
 
+  /** Start a conversation: one request with an opening message of up to 120 characters (the server checks you can reach them). */
+  const sendMessageRequest = useCallback(
+    async (to: string, message: string): Promise<Result> => {
+      const { data, error } = await supabase.rpc('send_message_request', { p_target: to, p_message: message.trim().slice(0, 120) });
+      if (error) return { error: error.message };
+      const req = data as ConnectionRequest;
+      setRequests((prev) => [req, ...prev.filter((x) => x.id !== req.id)]);
+      void loadPeople([to]);
+      return { error: null };
+    },
+    [loadPeople],
+  );
+
+  /** "התעלם": silent, the sender is not told. */
+  const ignoreRequest = useCallback(async (requestId: string): Promise<Result> => {
+    const { error } = await supabase.rpc('ignore_request', { p_request: requestId });
+    if (error) return { error: error.message };
+    setRequests((prev) => prev.filter((x) => x.id !== requestId));
+    return { error: null };
+  }, []);
+
   const sendRequest = useCallback(
     async (to: string, kind: RequestKind, firstMessage?: string): Promise<Result> => {
       const { data, error } = await supabase.rpc('send_request', {
@@ -292,7 +313,7 @@ export function useInbox(userId: string | null) {
       .sort((a, b) => (b.last?.created_at ?? b.chat.created_at).localeCompare(a.last?.created_at ?? a.chat.created_at));
   }, [chats, messages, readAt, userId, partnerOf]);
 
-  return { requests, chats, messages, threads, people, reactions, react, sendRequest, respond, block, sendMessage, markRead, reload: load };
+  return { requests, chats, messages, threads, people, reactions, react, sendRequest, sendMessageRequest, ignoreRequest, respond, block, sendMessage, markRead, reload: load };
 }
 
 export type Inbox = ReturnType<typeof useInbox>;

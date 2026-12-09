@@ -53,9 +53,12 @@ export interface ConnectionRequest {
   receiver_id: string;
   kind: RequestKind;
   message: string | null;
-  status: 'pending' | 'accepted' | 'expired';
+  status: 'pending' | 'accepted' | 'expired' | 'ignored';
   created_at: string;
   expires_at: string;
+  /** Where the two of you know each other from, set by the server (v2_message_requests.sql). */
+  source?: 'nearby' | 'circle' | null;
+  source_group_id?: string | null;
 }
 
 export interface Chat {

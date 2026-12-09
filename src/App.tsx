@@ -12,7 +12,7 @@ import { Welcome } from './screens/Welcome';
 import { CompleteProfile } from './screens/CompleteProfile';
 import { Radar } from './screens/Radar';
 import { ChatsScreen } from './screens/ChatsScreen';
-import { RequestsScreen } from './screens/RequestsScreen';
+import { CirclesScreen } from './screens/CirclesScreen';
 import { Chat } from './screens/Chat';
 import { GroupChat } from './screens/GroupChat';
 import { Profile } from './screens/Profile';
@@ -113,13 +113,17 @@ function ConfiguredApp() {
   );
 }
 
-/** Where a notification link points: ?tab=chats|requests|profile and, for a message, &chat=<chat id>. */
+/** Old links (?tab=requests / inbox) land on צ׳אטים, where requests live now. */
+const tabFromParam = (t: string | null): Tab | null =>
+  t === 'radar' || t === 'circles' || t === 'chats' || t === 'profile' ? t : t === 'requests' || t === 'inbox' ? 'chats' : null;
+
+/** Where a notification link points: ?tab=circles|chats|profile and, for a message, &chat=<chat id>. */
 function parseDeepLink(href: string): { tab: Tab | null; chat: string | null } {
   try {
     const q = new URL(href, location.origin).searchParams;
     const t = q.get('tab');
     const chat = q.get('chat');
-    return { tab: t === 'chats' || t === 'requests' || t === 'profile' ? t : t === 'inbox' ? 'requests' : null, chat: chat && /^[0-9a-f-]{36}$/i.test(chat) ? chat : null };
+    return { tab: tabFromParam(t), chat: chat && /^[0-9a-f-]{36}$/i.test(chat) ? chat : null };
   } catch {
     return { tab: null, chat: null };
   }
@@ -127,8 +131,7 @@ function parseDeepLink(href: string): { tab: Tab | null; chat: string | null } {
 
 function initialTab(): Tab {
   const t = new URLSearchParams(location.search).get('tab');
-  if (t === 'chats' || t === 'requests' || t === 'profile') return t;
-  return t === 'inbox' ? 'requests' : 'radar'; // 'inbox' = old notification links
+  return tabFromParam(t) ?? 'radar';
 }
 
 function Main({ profile, onProfile, onSignedOut }: { profile: MyProfile; onProfile: (p: MyProfile) => void; onSignedOut: () => void }) {
@@ -208,16 +211,15 @@ function Main({ profile, onProfile, onSignedOut }: { profile: MyProfile; onProfi
   );
 
   const badges = useMemo<Partial<Record<Tab, number>>>(() => {
+    // chats: people asking to talk to me + conversations with something unread; circles: rooms with something unread
     const pending = inbox.requests.filter(
-      (r) => r.receiver_id === profile.id && r.status === 'pending' && msLeft(r.expires_at, now) > 0,
+      (r) => r.kind === 'chat' && r.receiver_id === profile.id && r.status === 'pending' && msLeft(r.expires_at, now) > 0,
     ).length;
-    // conversations with something unread: 1-on-1 chats + private groups
     const unreadChats = inbox.threads.filter((t) => t.unread > 0 && msLeft(t.chat.expires_at, now) > 0).length;
-    const unreadGroups = Object.keys(groups.unread).length;
-    return { requests: pending, chats: unreadChats + unreadGroups };
+    return { chats: pending + unreadChats, circles: Object.keys(groups.unread).length };
   }, [inbox.requests, inbox.threads, groups.unread, profile.id, now]);
 
-  const titles: Record<Tab, string> = { radar: '', chats: 'צ׳אטים', requests: 'בקשות', profile: 'הפרופיל שלי' };
+  const titles: Record<Tab, string> = { radar: '', circles: 'מעגלים', chats: 'צ׳אטים', profile: 'הפרופיל שלי' };
 
   return (
     <>
@@ -259,22 +261,13 @@ function Main({ profile, onProfile, onSignedOut }: { profile: MyProfile; onProfi
               writePrivacyAck();
               setPrivacyAck(true);
             }}
-            myLinkedIn={!!profile.linkedin_url}
             myIntent={activeIntent(profile)}
             onSaveIntent={saveIntent}
             onOpenChat={setChatId}
           />
         )}
-        {tab === 'chats' && (
-          <ChatsScreen myId={profile.id} inbox={inbox} groups={groups} candidates={candidates} onOpenChat={setChatId} onOpenGroup={setGroupId} />
-        )}
-        {tab === 'requests' && <RequestsScreen
-            myId={profile.id}
-            inbox={inbox}
-            myLinks={{ linkedin: !!profile.linkedin_url, instagram: !!profile.instagram_handle }}
-            nearby={visible ? users : []}
-            onOpenChat={setChatId}
-          />}
+        {tab === 'circles' && <CirclesScreen myId={profile.id} groups={groups} candidates={candidates} onOpenGroup={setGroupId} />}
+        {tab === 'chats' && <ChatsScreen myId={profile.id} inbox={inbox} groups={groups} onOpenChat={setChatId} />}
         {tab === 'profile' && (
           <Profile profile={profile} onProfile={onProfile} visible={visible} onToggle={toggle} onSignedOut={onSignedOut} />
         )}
@@ -286,7 +279,7 @@ function Main({ profile, onProfile, onSignedOut }: { profile: MyProfile; onProfi
       <JoinInvite
         groups={groups}
         onJoined={(id) => {
-          setTab('chats');
+          setTab('circles');
           setGroupId(id);
         }}
       />

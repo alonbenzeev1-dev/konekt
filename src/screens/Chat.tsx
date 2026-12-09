@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { ArrowDown, ArrowRight, Ban, Hourglass, SendHorizontal, Smile } from 'lucide-react';
 import { Avatar } from '../components/Avatar';
+import { ContactsBar } from '../components/ContactsBar';
 import { EmojiPicker, insertAtCursor } from '../components/EmojiPicker';
 import { MessageActions } from '../components/MessageActions';
 import { Openable } from '../components/Openable';
@@ -135,6 +136,19 @@ export function Chat({ myId, chatId, inbox, onBack }: Props) {
           </button>
         )}
       </header>
+
+      {open && thread && (
+        <ContactsBar
+          myId={myId}
+          otherId={thread.partnerId}
+          otherName={name}
+          refreshKey={msgs.length}
+          onShared={() => {
+            toast(`שיתפת פרטי קשר עם ${name}`, 'success');
+            void inbox.sendMessage(chatId, 'שיתפתי איתך פרטי קשר 🤝');
+          }}
+        />
+      )}
 
       <div className="relative flex min-h-0 flex-1 flex-col">
         <main ref={mainRef} onScroll={onScroll} className="flex-1 space-y-1.5 overflow-y-auto overscroll-contain px-3 py-4">

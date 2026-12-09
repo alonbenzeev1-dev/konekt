@@ -1,12 +1,12 @@
-import { MapPin, MessageCircle, UserCheck, UserRound, type LucideIcon } from 'lucide-react';
+import { MapPin, MessageCircle, UserRound, Users, type LucideIcon } from 'lucide-react';
 
-export type Tab = 'radar' | 'chats' | 'requests' | 'profile';
+export type Tab = 'radar' | 'circles' | 'chats' | 'profile';
 
 /** RTL: the first item sits on the right. */
 const ITEMS: { id: Tab; label: string; Icon: LucideIcon }[] = [
   { id: 'radar', label: 'סביבי', Icon: MapPin },
+  { id: 'circles', label: 'מעגלים', Icon: Users },
   { id: 'chats', label: 'צ׳אטים', Icon: MessageCircle },
-  { id: 'requests', label: 'בקשות', Icon: UserCheck },
   { id: 'profile', label: 'פרופיל', Icon: UserRound },
 ];
 

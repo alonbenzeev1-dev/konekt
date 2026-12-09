@@ -18,3 +18,16 @@ export async function saveVaultPhone(uid: string, phone: string | null, linkedin
   if (error) console.warn('vault not saved', error.message);
   return !error;
 }
+
+export interface Vault {
+  linkedin_url: string | null;
+  instagram_handle: string | null;
+  phone: string | null;
+}
+
+/** All three details from my own vault (empty values when there is no row or the migration is missing). */
+export async function fetchVault(uid: string): Promise<Vault> {
+  const { data } = await supabase.from('contact_vault').select('linkedin_url,instagram_handle,phone').eq('user_id', uid).maybeSingle();
+  const v = (data ?? {}) as Partial<Vault>;
+  return { linkedin_url: v.linkedin_url ?? null, instagram_handle: v.instagram_handle ?? null, phone: v.phone ?? null };
+}

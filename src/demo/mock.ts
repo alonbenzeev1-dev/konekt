@@ -232,6 +232,18 @@ function rpc(name: string, args: Row): unknown {
       requests.unshift(req);
       return req;
     }
+    case 'send_message_request': {
+      const req = { ...newReq(DEMO_UID, String(args.p_target), 'chat', 'pending', String(args.p_message ?? '')), source: 'nearby' };
+      requests.unshift(req);
+      return req;
+    }
+    case 'ignore_request': {
+      const i = requests.findIndex((x) => x.id === args.p_request);
+      if (i >= 0) requests.splice(i, 1);
+      return null;
+    }
+    case 'contact_share_status':
+      return [{ mine: [], theirs: [] }];
     case 'respond_request': {
       const r = requests.find((x) => x.id === args.request_id);
       if (!r) return null;

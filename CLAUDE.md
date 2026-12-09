@@ -8,7 +8,7 @@ Commands: `npm run dev`, `npm run build` (`tsc -b && vite build`; must be clean 
 
 ## Layout
 - `src/App.tsx` boot/auth flow and tab shell
-- `src/screens/` Radar (nearby + person sheet), ChatsScreen (1-on-1 + groups), RequestsScreen (incoming, approved links, sent), Chat, GroupChat, Profile, CompleteProfile, Welcome
+- `src/screens/` Radar (nearby + person sheet), CirclesScreen (my rooms / circles), ChatsScreen (message requests + 1-on-1 chats), Chat (with the share-contacts bar), GroupChat, Profile, CompleteProfile, Welcome. Tabs: סביבי, מעגלים, צ׳אטים, פרופיל.
 - `src/hooks/` useInbox (requests/chats/messages + Realtime), useNearby, usePresence, useConnectionLink
 - `src/lib/` supabase client, types, social helpers, profile helpers
 - `supabase_schema.sql` full schema, RLS and RPCs (paste into SQL Editor; safe to re-run)
@@ -21,12 +21,17 @@ Commands: `npm run dev`, `npm run build` (`tsc -b && vite build`; must be clean 
 - `supabase/migrations/wave2_chat_indexes.sql` indexes on the RLS / filter columns (chats, messages, rooms, reactions, votes, radar) + realtime publication re-assert
 - `supabase/migrations/delete_account.sql` delete_own_account() (deletes auth.users; everything cascades). The app removes the photo files through the Storage API first.
 - `supabase/migrations/v2_foundation.sql` v2 step 1: freeze mode (set_freeze, profiles.frozen_until / frozen_manual, hidden + blind, chats stay), get_nearby_users with proximity 1-3 + shared_circles (never meters, 60 min window), contact_vault + share_contacts / get_shared_contacts (a value leaves the vault only after the owner shares it inside an open chat), circles (groups.kind / space_code / is_open, starter TAU circles, list_open_circles / join_circle / join_space / resolve_space)
+- `supabase/migrations/v2_message_requests.sql` v2 step 3: send_message_request (1-120 chars, server decides "nearby" vs "circle" source, must be within 400 m or share a circle), ignore_request (silent: the sender's row disappears), connection_requests.source / source_group_id / status 'ignored'
 - `supabase/migrations/current_intent.sql` profiles.current_intent (+ current_intent_at set by a trigger); get_nearby_users / get_group_members / get_public_profiles return it while fresh (8 h)
 - `supabase/migrations/campus_tags.sql` profiles.tags (max 3) + get_nearby_users returning tags
 - `supabase/functions/` import-avatar, send-push (Web Push; replaces the old `push`)
 - `supabase/migrations/push_subscriptions.sql` push_subscriptions (RLS own rows) + save_push_subscription RPC
 
-## Request logic (one-way, 48h)
+## Message requests (v2) and contact sharing
+- One kind of request: a message of up to 120 characters (the only way to start a conversation). The receiver sees who, where from ("לידך עכשיו" / "ממעגל X", computed by the server) and the message, and answers "אשר ופתח שיחה" (respond_request, opens a 24 h chat) or "התעלם" (ignore_request: silent; the sender's request vanishes on their side, asking again within 7 days is a no-op).
+- LinkedIn / Instagram / phone are shared only with the "שתף פרטי קשר" bar inside an open chat (ContactsBar, share_contacts / get_shared_contacts), field by field, revocable. The old linkedin / instagram request kinds and the Requests screen are gone from the app (the SQL functions remain for old clients).
+
+## Request logic (legacy, one-way, 48h)
 - Other users' profile rows are never readable (RLS: own row only). Everything goes through SECURITY DEFINER RPCs.
 - `send_request(target, kind)` creates a request (pending for 2 h). The receiver approves with `respond_request`.
 - Approval is ONE-WAY by default: only the sender can fetch the receiver's link, via `get_connection_link(request_id)`.

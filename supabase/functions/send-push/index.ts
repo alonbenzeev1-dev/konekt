@@ -82,8 +82,8 @@ Deno.serve(async (req) => {
     to = r.receiver_id;
     fromId = r.sender_id;
     // a chat request's first message stays off the lock screen: it is not approved yet
-    const what = r.kind === 'chat' ? 'רוצה להתחיל איתך צ׳אט' : `מבקש/ת את ה-${kindLabel(r.kind)} שלך`;
-    note = { title: 'בקשה חדשה', body: `${what} · שעתיים לאשר`, tag: `req-${r.id}`, url: link('/?tab=requests') };
+    const what = r.kind === 'chat' ? 'רוצה להתחיל איתך שיחה' : `מבקש/ת את ה-${kindLabel(r.kind)} שלך`;
+    note = { title: 'בקשה חדשה', body: `${what} · שעתיים לאשר`, tag: `req-${r.id}`, url: link('/?tab=chats') };
   } else if (body.table === 'connection_requests' && body.type === 'UPDATE' && r.status === 'accepted' && body.old_record?.status === 'pending') {
     to = r.sender_id;
     fromId = r.receiver_id;
@@ -91,7 +91,7 @@ Deno.serve(async (req) => {
       title: 'הבקשה אושרה!',
       body: r.kind === 'chat' ? 'הצ׳אט פתוח ל-24 שעות' : `ה-${kindLabel(r.kind)} נחשף. פתחו את KONEKT`,
       tag: `acc-${r.id}`,
-      url: link(r.kind === 'chat' ? '/?tab=chats' : '/?tab=requests'),
+      url: link('/?tab=chats'),
     };
   }
   if (!to || !note) return new Response('ignored');

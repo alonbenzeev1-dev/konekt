@@ -1,5 +1,5 @@
 import { useMemo, useState, type ReactNode } from 'react';
-import { ArrowUpLeft, Check, Clock, EyeOff, Instagram, Linkedin, Loader2, MapPinOff, MessageCircle, Send, Share2, UserPlus, Users } from 'lucide-react';
+import { Clock, EyeOff, Loader2, MapPinOff, MessageCircle, Send, Share2, Users } from 'lucide-react';
 import { Avatar } from '../components/Avatar';
 import { TagChips } from '../components/TagChips';
 import { NearbySkeleton } from '../components/Skeleton';
@@ -8,17 +8,16 @@ import { StudentCard, activityLabel, ctaBase, proximityLabel } from '../componen
 import { BottomSheet } from '../components/BottomSheet';
 import { LocationConsentCard } from '../components/PrivacyNotice';
 import { AppQrButton } from '../components/AppQrSheet';
-import { useConnectionLink } from '../hooks/useConnectionLink';
 import { FEW_PEOPLE, RADIUS_M } from '../hooks/useNearby';
 import { toast } from '../lib/notify';
 import { intentIcebreaker } from '../lib/intent';
 import { matchesFilter, rankNearby, splitTiers, type NearbyFilter, type Ranked } from '../lib/ranking';
-import { findRequest, requestFailureText } from '../lib/requests';
-import { inviteNearby, kindLabel } from '../lib/social';
+import { MESSAGE_REQUEST_MAX, findMessageRequest, messageRequestFailureText } from '../lib/requests';
+import { inviteNearby } from '../lib/social';
 import type { GeoStatus } from '../hooks/usePresence';
 import type { Inbox } from '../hooks/useInbox';
 import type { GroupsData } from '../hooks/useGroups';
-import type { ConnectionRequest, NearbyUser, Platform, RequestKind } from '../lib/types';
+import type { NearbyUser } from '../lib/types';
 
 interface Props {
   myId: string;
@@ -36,14 +35,13 @@ interface Props {
   onPrivacyAck: () => void;
   /** After a denied / failed location request: try again (also re-checks the permission). */
   onRetryGeo: () => void;
-  myLinkedIn: boolean;
   /** My own live status (null = none / expired) and how to change it. */
   myIntent: string | null;
   onSaveIntent: (value: string | null) => Promise<boolean>;
   onOpenChat: (chatId: string) => void;
 }
 
-export function Radar({ myId, visible, onShow, geo, users, scanned, campusCount, inbox, groups, privacyAck, onPrivacyAck, onRetryGeo, myLinkedIn, myIntent, onSaveIntent, onOpenChat }: Props) {
+export function Radar({ myId, visible, onShow, geo, users, scanned, campusCount, inbox, groups, privacyAck, onPrivacyAck, onRetryGeo, myIntent, onSaveIntent, onOpenChat }: Props) {
   const [selected, setSelected] = useState<NearbyUser | null>(null);
   const [filter, setFilter] = useState<NearbyFilter>('all');
 
@@ -109,7 +107,7 @@ export function Radar({ myId, visible, onShow, geo, users, scanned, campusCount,
                             <Users size={11} /> חדר משותף
                           </p>
                         )}
-                        <NearbyCard user={r.user} myId={myId} inbox={inbox} onOpen={() => setSelected(r.user)} />
+                        <NearbyCard user={r.user} myId={myId} inbox={inbox} onOpen={() => setSelected(r.user)} onOpenChat={onOpenChat} />
                       </li>
                     ))}
                   </ul>
@@ -156,7 +154,6 @@ export function Radar({ myId, visible, onShow, geo, users, scanned, campusCount,
             myId={myId}
             user={selected}
             inbox={inbox}
-            myLinkedIn={myLinkedIn}
             onOpenChat={(id) => {
               setSelected(null);
               onOpenChat(id);
@@ -288,7 +285,7 @@ function CompactRow({ ranked, onOpen }: { ranked: Ranked; onOpen: () => void }) 
   );
 }
 
-function NearbyCard({ user, myId, inbox, onOpen }: { user: NearbyUser; myId: string; inbox: Inbox; onOpen: () => void }) {
+function NearbyCard({ user, myId, inbox, onOpen, onOpenChat }: { user: NearbyUser; myId: string; inbox: Inbox; onOpen: () => void; onOpenChat: (chatId: string) => void }) {
   return (
     <StudentCard
       name={user.first_name}
@@ -300,74 +297,32 @@ function NearbyCard({ user, myId, inbox, onOpen }: { user: NearbyUser; myId: str
       activeMinutes={user.active_minutes}
       live
       onOpen={onOpen}
-      cta={<ConnectCta user={user} myId={myId} inbox={inbox} onOpen={onOpen} />}
+      cta={<ConnectCta user={user} myId={myId} inbox={inbox} onOpen={onOpen} onOpenChat={onOpenChat} />}
     />
   );
 }
 
-/** LinkedIn when they have one (one tap sends the request, then it becomes the profile link); otherwise opens the sheet. */
-function ConnectCta({ user, myId, inbox, onOpen }: { user: NearbyUser; myId: string; inbox: Inbox; onOpen: () => void }) {
-  const [sending, setSending] = useState(false);
-  const li = user.has_linkedin ? findRequest(inbox.requests, myId, user.id, 'linkedin', Date.now()) : null;
-  const { link, state, retry } = useConnectionLink(li && li.status === 'accepted' ? li.id : null);
-
-  const send = async () => {
-    setSending(true);
-    const { error } = await inbox.sendRequest(user.id, 'linkedin');
-    setSending(false);
-    if (error) return toast(requestFailureText(error, user.first_name, 'linkedin'), 'error');
-    try { navigator.vibrate?.(30); } catch { /* noop */ }
-    toast(`בקשת LinkedIn נשלחה ל${user.first_name}`, 'success');
-  };
-
-  if (li?.status === 'accepted') {
-    if (link) {
-      return (
-        <a
-          href={link}
-          target="_blank"
-          rel="noopener noreferrer"
-          aria-label={`פתיחת הפרופיל של ${user.first_name} ב-LinkedIn`}
-          className={`${ctaBase} bg-[#0A66C2] text-white active:scale-[0.98]`}
-        >
-          <Linkedin size={17} />
-          פתח ב-LinkedIn
-          <ArrowUpLeft size={15} />
-        </a>
-      );
-    }
-    if (state === 'error') {
-      return (
-        <button onClick={retry} className={`${ctaBase} border border-line bg-card text-ink`}>
-          הקישור לא נטען · נסו שוב
-        </button>
-      );
-    }
+/** The one action under a card: ask to talk. It turns into "waiting" once asked and "open the chat" once approved. */
+function ConnectCta({ user, myId, inbox, onOpen, onOpenChat }: { user: NearbyUser; myId: string; inbox: Inbox; onOpen: () => void; onOpenChat: (chatId: string) => void }) {
+  const now = Date.now();
+  const openChat = inbox.threads.find((t) => t.partnerId === user.id && new Date(t.chat.expires_at).getTime() > now);
+  if (openChat) {
     return (
-      <div className={`${ctaBase} bg-bg text-muted`}>
-        {state === 'unavailable' ? 'הקישור כבר לא זמין' : <Loader2 size={17} className="animate-spin" />}
-      </div>
+      <button onClick={() => onOpenChat(openChat.chat.id)} className={`${ctaBase} bg-cta text-white active:scale-[0.98]`}>
+        <MessageCircle size={17} /> פתיחת השיחה
+      </button>
     );
   }
-  if (li) {
+  if (findMessageRequest(inbox.requests, myId, user.id, now)) {
     return (
       <div className={`${ctaBase} border border-line bg-bg text-muted`}>
-        <Clock size={16} /> בקשת LinkedIn נשלחה · ממתין
+        <Clock size={16} /> הבקשה נשלחה · ממתין
       </div>
-    );
-  }
-  if (user.has_linkedin) {
-    return (
-      <button onClick={send} disabled={sending} className={`${ctaBase} bg-[#0A66C2] text-white active:scale-[0.98] disabled:opacity-60`}>
-        {sending ? <Loader2 size={17} className="animate-spin" /> : <Linkedin size={17} />}
-        התחבר ב-LinkedIn
-      </button>
     );
   }
   return (
     <button onClick={onOpen} className={`${ctaBase} bg-cta text-white active:scale-[0.98]`}>
-      <UserPlus size={17} />
-      בקש חיבור
+      <Send size={16} /> שלח בקשת שיחה
     </button>
   );
 }
@@ -415,38 +370,31 @@ function PersonSheet({
   myId,
   user,
   inbox,
-  myLinkedIn,
   onOpenChat,
   onBlocked,
 }: {
   myId: string;
   user: NearbyUser;
   inbox: Inbox;
-  myLinkedIn: boolean;
   onOpenChat: (chatId: string) => void;
   onBlocked: () => void;
 }) {
-  const [sending, setSending] = useState<RequestKind | null>(null);
-  const [composing, setComposing] = useState(false);
-  const [first, setFirst] = useState('');
+  const [text, setText] = useState('');
+  const [sending, setSending] = useState(false);
   const now = Date.now();
-
-  const requestFor = (k: RequestKind) => findRequest(inbox.requests, myId, user.id, k, now);
-
   const openChat = inbox.threads.find((t) => t.partnerId === user.id && new Date(t.chat.expires_at).getTime() > now);
-  const chatStatus = requestFor('chat')?.status ?? null;
+  const asked = findMessageRequest(inbox.requests, myId, user.id, now);
 
-  const request = async (k: RequestKind) => {
-    setSending(k);
-    const { error } = await inbox.sendRequest(user.id, k, k === 'chat' ? first : undefined);
-    setSending(null);
-    if (error) {
-      toast(requestFailureText(error, user.first_name, k), 'error');
-      return;
-    }
+  const send = async () => {
+    const msg = text.trim();
+    if (!msg || sending) return;
+    setSending(true);
+    const { error } = await inbox.sendMessageRequest(user.id, msg);
+    setSending(false);
+    if (error) return toast(messageRequestFailureText(error, user.first_name), 'error');
     try { navigator.vibrate?.(30); } catch { /* noop */ }
-    setComposing(false);
-    toast(k === 'chat' ? `בקשת הצ׳אט נשלחה ל${user.first_name}` : `בקשת ${kindLabel[k]} נשלחה ל${user.first_name}`, 'success');
+    setText('');
+    toast(`הבקשה נשלחה ל${user.first_name}`, 'success');
   };
 
   const block = async () => {
@@ -455,11 +403,6 @@ function PersonSheet({
     toast(`${user.first_name} הוסתר/ה. לא תראו זה את זה יותר.`, 'info');
     onBlocked();
   };
-
-  const platforms: { k: Platform; has: boolean }[] = [
-    { k: 'linkedin', has: user.has_linkedin },
-    { k: 'instagram', has: user.has_instagram },
-  ];
 
   return (
     <div>
@@ -474,161 +417,63 @@ function PersonSheet({
           </p>
         )}
         <TagChips tags={user.tags} className="mt-2 justify-center" />
-        <p className="mt-1 text-xs font-bold text-primary">{proximityLabel(user.distance_m)}{activityLabel(user.active_minutes) ? ` · ${activityLabel(user.active_minutes)}` : ''}</p>
+        {user.shared_circles && user.shared_circles.length > 0 && (
+          <p className="mt-2 flex max-w-[300px] flex-wrap items-center justify-center gap-1.5">
+            <Users size={13} aria-hidden className="text-cta" />
+            {user.shared_circles.map((c) => (
+              <span key={c} dir="auto" className="rounded-full border border-line bg-card px-2 py-0.5 text-[11px] font-bold text-cta-press">{c}</span>
+            ))}
+          </p>
+        )}
+        <p className="mt-1.5 text-xs font-bold text-primary">{proximityLabel(user.distance_m)}{activityLabel(user.active_minutes) ? ` · ${activityLabel(user.active_minutes)}` : ''}</p>
       </div>
 
-      {/* Chat (double opt-in: the first message is a request) */}
       <div className="mt-5">
         {openChat ? (
           <button onClick={() => onOpenChat(openChat.chat.id)} className="btn-primary flex w-full items-center justify-center gap-2 py-3.5">
-            <MessageCircle size={19} /> פתיחת הצ׳אט
+            <MessageCircle size={19} /> פתיחת השיחה
           </button>
-        ) : chatStatus === 'pending' ? (
-          <div className="flex items-center justify-center gap-2 rounded-2xl bg-primary-soft py-3.5 text-sm font-bold text-primary">
-            <Clock size={16} /> בקשת הצ׳אט ממתינה לאישור
+        ) : asked ? (
+          <div className="flex items-center justify-center gap-2 rounded-2xl border border-line bg-bg py-3.5 text-sm font-bold text-muted">
+            <Clock size={16} /> הבקשה נשלחה. {user.first_name} יראה/תראה אותה ויחליט/תחליט.
           </div>
-        ) : composing ? (
+        ) : (
           <div className="space-y-2">
             {user.current_intent && (
               <button
                 type="button"
-                onClick={() => setFirst(intentIcebreaker(user.current_intent as string))}
+                onClick={() => setText(intentIcebreaker(user.current_intent as string).slice(0, MESSAGE_REQUEST_MAX))}
                 className="w-full rounded-xl border border-primary/30 bg-primary-soft px-3 py-2 text-start text-[13px] leading-snug font-semibold text-cta-press active:scale-[0.99]"
               >
-                {intentIcebreaker(user.current_intent)}
+                {intentIcebreaker(user.current_intent).slice(0, MESSAGE_REQUEST_MAX)}
               </button>
             )}
             <textarea
-              autoFocus
               rows={2}
-              maxLength={500}
-              value={first}
-              onChange={(e) => setFirst(e.target.value)}
+              maxLength={MESSAGE_REQUEST_MAX}
+              value={text}
+              onChange={(e) => setText(e.target.value)}
               placeholder={`הודעה ראשונה ל${user.first_name}…`}
               className="field resize-none"
             />
-            <button
-              onClick={() => request('chat')}
-              disabled={!first.trim() || sending !== null}
-              className="btn-primary flex w-full items-center justify-center gap-2 py-3"
-            >
-              {sending === 'chat' ? <Loader2 size={18} className="animate-spin" /> : <Send size={17} />}
-              שליחת בקשת צ׳אט
+            <div className="flex items-center justify-between gap-3 text-[11px] text-muted">
+              <span>הודעה אחת בלבד, עד שתאושר.</span>
+              <span dir="ltr" className="tabular-nums">{text.length}/{MESSAGE_REQUEST_MAX}</span>
+            </div>
+            <button onClick={() => void send()} disabled={!text.trim() || sending} className="btn-primary flex min-h-[44px] w-full items-center justify-center gap-2 py-3">
+              {sending ? <Loader2 size={18} className="animate-spin" /> : <Send size={17} />}
+              שלח בקשת שיחה
             </button>
-            <p className="text-center text-[11px] text-muted">{user.first_name} יראה/תראה את ההודעה ויחליט/תחליט אם לפתוח צ׳אט (ל-24 שעות).</p>
           </div>
-        ) : (
-          <button onClick={() => setComposing(true)} className="btn-primary flex w-full items-center justify-center gap-2 py-3.5">
-            <MessageCircle size={19} /> בקשת צ׳אט
-          </button>
         )}
       </div>
 
-      <p className="mt-5 mb-2 text-xs font-bold text-muted">בקשת חיבור</p>
-      <div className="grid grid-cols-2 gap-2">
-        {platforms.map(({ k, has }) => (
-          <PlatformCard
-            key={k}
-            kind={k}
-            has={has}
-            name={user.first_name}
-            req={requestFor(k)}
-            sending={sending === k}
-            busy={sending !== null}
-            onRequest={() => request(k)}
-          />
-        ))}
-      </div>
-      <p className="mt-3 text-center text-[11px] text-muted">הקישור נחשף רק אם {user.first_name} מאשר/ת, תוך שעתיים. אם {user.first_name} יבחר/תבחר לשתף גם את שלו/ה, גם הקישור שלך ייחשף אליו/ה.</p>
+      <p className="mt-4 text-center text-[11px] text-muted">פרטי קשר (LinkedIn, אינסטגרם, טלפון) אפשר לשתף רק בתוך שיחה שאושרה.</p>
 
-      {!myLinkedIn && (
-        <p className="mt-2 rounded-xl border border-line bg-bg px-3 py-2 text-center text-[11px] leading-relaxed text-muted">
-          עוד אין לכם LinkedIn בפרופיל. אפשר להוסיף אותו בלשונית ״הפרופיל שלי״, כדי ש{user.first_name} יוכל/תוכל לבקש גם את שלכם.
-        </p>
-      )}
-
-      <button onClick={block} className="mx-auto mt-4 block text-xs text-muted underline-offset-2 hover:text-danger hover:underline">
+      <button onClick={block} className="mx-auto mt-3 block text-xs text-muted underline-offset-2 hover:text-danger hover:underline">
         חסימה (הדדית וקבועה)
       </button>
     </div>
-  );
-}
-
-/** One "בקשת חיבור" card. Once approved it becomes a direct link to the profile. */
-function PlatformCard({
-  kind,
-  has,
-  name,
-  req,
-  sending,
-  busy,
-  onRequest,
-}: {
-  kind: Platform;
-  has: boolean;
-  name: string;
-  req: ConnectionRequest | null;
-  sending: boolean;
-  busy: boolean;
-  onRequest: () => void;
-}) {
-  const Icon = kind === 'linkedin' ? Linkedin : Instagram;
-  const accepted = has && req?.status === 'accepted';
-  const { link, state, retry } = useConnectionLink(accepted ? req.id : null);
-
-  if (accepted && link) {
-    return (
-      <a
-        href={link}
-        target="_blank"
-        rel="noopener noreferrer"
-        aria-label={`פתיחת ה-${kindLabel[kind]} של ${name}`}
-        className={`flex flex-col items-center gap-1 rounded-2xl py-3 text-white shadow-md transition-transform active:scale-[0.98] ${
-          kind === 'linkedin' ? 'bg-[#0A66C2]' : 'bg-gradient-to-tr from-[#F58529] via-[#DD2A7B] to-[#8134AF]'
-        }`}
-      >
-        <span className="flex items-center gap-1.5 text-sm font-bold">
-          <Icon size={16} />
-          {kindLabel[kind]}
-        </span>
-        <span className="flex items-center gap-1 text-[11px] text-white/90">
-          <Check size={11} /> אושר · פתיחת הפרופיל <ArrowUpLeft size={11} />
-        </span>
-      </a>
-    );
-  }
-
-  const failed = state === 'error';
-  return (
-    <button
-      disabled={!has || busy || (!!req && !failed)}
-      onClick={failed ? retry : onRequest}
-      className="btn-ghost flex flex-col items-center gap-1 py-3 disabled:opacity-50"
-    >
-      <span className="flex items-center gap-1.5 text-sm font-bold">
-        {sending || state === 'loading' ? (
-          <Loader2 size={16} className="animate-spin" />
-        ) : (
-          <Icon size={16} className={kind === 'linkedin' ? 'text-[#0A66C2]' : 'text-[#DD2A7B]'} />
-        )}
-        {kindLabel[kind]}
-      </span>
-      <span className="flex items-center gap-1 text-[11px] text-muted">
-        {!has ? (
-          'לא קיים'
-        ) : failed ? (
-          'הטעינה נכשלה · נסו שוב'
-        ) : state === 'unavailable' ? (
-          'הקישור לא זמין'
-        ) : accepted ? (
-          <><Check size={11} className="text-live" /> אושר</>
-        ) : req ? (
-          <><Clock size={11} /> ממתין</>
-        ) : (
-          'שליחת בקשה'
-        )}
-      </span>
-    </button>
   );
 }
 

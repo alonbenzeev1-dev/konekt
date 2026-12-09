@@ -126,3 +126,42 @@ export function historyItems(requests: ConnectionRequest[], myId: string, now: n
   }
   return [...byKey.values()].sort((a, b) => b.at - a.at);
 }
+
+// ---- message requests (v2): one kind, a 120-character opening message ----------------------------------------------
+
+export const MESSAGE_REQUEST_MAX = 120;
+
+/** My live request to start a conversation with that person (pending, inside its window). */
+export function findMessageRequest(requests: ConnectionRequest[], myId: string, userId: string, now: number) {
+  return requests.find((x) => x.kind === 'chat' && x.sender_id === myId && x.receiver_id === userId && isLivePending(x, now)) ?? null;
+}
+
+/** Requests waiting for my answer, newest first. */
+export function incomingMessageRequests(requests: ConnectionRequest[], myId: string, now: number) {
+  return requests
+    .filter((x) => x.kind === 'chat' && x.receiver_id === myId && isLivePending(x, now))
+    .sort((a, b) => ms(b.created_at) - ms(a.created_at));
+}
+
+/** Requests I sent that are still waiting, newest first. */
+export function outgoingMessageRequests(requests: ConnectionRequest[], myId: string, now: number) {
+  return requests
+    .filter((x) => x.kind === 'chat' && x.sender_id === myId && isLivePending(x, now))
+    .sort((a, b) => ms(b.created_at) - ms(a.created_at));
+}
+
+/** Say WHY a message request could not be sent. */
+export function messageRequestFailureText(error: string, name: string) {
+  if (error.includes('frozen')) return 'הקפאתם את החשבון. הפשירו אותו בפרופיל כדי לשלוח בקשות.';
+  if (error.includes('chat already open')) return 'כבר יש ביניכם שיחה פתוחה';
+  if (error.includes('not reachable')) return 'אפשר לשלוח בקשה למי שלידכם עכשיו או מאותו מעגל';
+  if (error.includes('bad message')) return `ההודעה צריכה להיות בין 1 ל-${MESSAGE_REQUEST_MAX} תווים`;
+  if (error.includes('user unavailable')) return `${name} כבר לא זמין/ה`;
+  return 'לא הצלחנו לשלוח את הבקשה';
+}
+
+/** The label above a request: "לידך עכשיו" or "ממעגל X". */
+export function requestSourceLabel(r: ConnectionRequest, circleName?: string | null) {
+  if (r.source === 'circle') return circleName ? `ממעגל ${circleName}` : 'ממעגל משותף';
+  return 'לידך עכשיו';
+}
