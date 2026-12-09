@@ -41,8 +41,10 @@ Commands: `npm run dev`, `npm run build` (`tsc -b && vite build`; must be clean 
 - Ranking (src/lib/ranking.ts, client-side): status +20 (+10 if it shares a keyword with mine), shared room +15, proximity 30 (flat to 60 m, 20 at 150, 5 at 400), freshness 20 (flat to 10 min, 0 at 60). Radar tiers: "במוקד עכשיו" (top 5 with a status or shared room, rich cards), filter pills, compact rows for the rest.
 
 ## Privacy and consent
-- LinkedIn URL is optional everywhere (onboarding, profile). Location and discovery do not start until the transparency notice was acknowledged on the device (privacyAck in App.tsx; the onboarding button counts). Copy lives in PrivacyNotice.tsx (VISIBLE_NOTICE / LOCATION_NOTICE / ROOM_NOTICE + the PrivacySheet policy): change the 400 m / 60 min there too.
+- Onboarding (CompleteProfile) is a first name + ONE photo, nothing else; tags (0-4) and contact details (LinkedIn / Instagram / phone) are optional and live in Profile. Photo options: the signing-in account (Google or LinkedIn, via the import-avatar function), gallery, camera (capture="user"). Sign-in: LinkedIn or Google (signInWithLinkedIn / signInWithGoogle, providerIdentity() reads either); Google does not work inside in-app browsers. Location and discovery do not start until the transparency notice was acknowledged on the device (privacyAck in App.tsx; the onboarding button counts). Copy lives in PrivacyNotice.tsx (VISIBLE_NOTICE / LOCATION_NOTICE / ROOM_NOTICE + the PrivacySheet policy): change the 400 m / 60 min there too.
 - Account deletion: DeleteAccountSheet (Profile) -> storage cleanup -> delete_own_account -> sign out.
+
+- Phone numbers go to contact_vault only (normalizePhone, lib/vault.ts); nothing shows them to anyone yet.
 
 ## Live status ("מה הקטע שלך כרגע?")
 - Max 60 chars, shown on nearby cards, in room member lists and as a one-tap opener (fills the message box, never sends). It expires 8 h after it was set: the 8 h lives in current_intent.sql and in INTENT_TTL_MS (src/lib/intent.ts). Edit it with <TypewriterInput> (typewriter placeholder; respects reduced motion).

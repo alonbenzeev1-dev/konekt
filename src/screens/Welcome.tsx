@@ -2,14 +2,14 @@ import { useState } from 'react';
 import { Copy, Linkedin, Loader2, Lock, MapPin, UserCheck } from 'lucide-react';
 import { KonektLogo } from '../components/KonektLogo';
 import { PrivacyLink } from '../components/PrivacyNotice';
-import { signInWithLinkedIn } from '../lib/supabase';
+import { signInWithGoogle, signInWithLinkedIn } from '../lib/supabase';
 import { toast } from '../lib/notify';
 import { copyText, inAppBrowserName } from '../lib/inapp';
 import { getPendingJoin, inviteUrl } from '../lib/invite';
 
 const STEPS = [
   'ודאו שאתם בדפדפן רגיל (Safari / Chrome) ולא בתוך וואטסאפ',
-  'התחברו עם חשבון ה-LinkedIn שלכם (לזיהוי אמין בקמפוס)',
+  'התחברו עם LinkedIn או עם Google (לזיהוי אמין בקמפוס)',
 ];
 
 const POINTS = [
@@ -18,8 +18,20 @@ const POINTS = [
   { Icon: Lock, text: 'הקישורים שלך נעולים עד שתאשרו' },
 ];
 
+/** Google's "G" in its own colours (a brand mark: the one place colours outside the palette are right). */
+function GoogleG() {
+  return (
+    <svg width="20" height="20" viewBox="0 0 48 48" aria-hidden>
+      <path fill="#EA4335" d="M24 9.5c3.5 0 6.6 1.2 9.1 3.5l6.8-6.8C35.8 2.4 30.3 0 24 0 14.6 0 6.5 5.4 2.6 13.2l7.9 6.1C12.4 13.6 17.7 9.5 24 9.5z" />
+      <path fill="#4285F4" d="M46.5 24.5c0-1.6-.1-3.1-.4-4.5H24v9h12.7c-.6 3-2.3 5.5-4.8 7.2l7.5 5.8c4.4-4.1 7.1-10.1 7.1-17.5z" />
+      <path fill="#FBBC05" d="M10.5 28.7A14.5 14.5 0 0 1 9.5 24c0-1.6.3-3.2.8-4.7l-7.9-6.1A24 24 0 0 0 0 24c0 3.9.9 7.5 2.6 10.8l7.9-6.1z" />
+      <path fill="#34A853" d="M24 48c6.5 0 11.9-2.1 15.9-5.8l-7.5-5.8c-2.1 1.4-4.9 2.3-8.4 2.3-6.3 0-11.6-4.1-13.5-9.8l-7.9 6.1C6.5 42.6 14.6 48 24 48z" />
+    </svg>
+  );
+}
+
 export function Welcome() {
-  const [busy, setBusy] = useState(false);
+  const [busy, setBusy] = useState<'linkedin' | 'google' | null>(null);
   const [copied, setCopied] = useState(false);
   const inApp = inAppBrowserName();
   const pendingJoin = getPendingJoin();
@@ -32,13 +44,13 @@ export function Welcome() {
     toast(ok ? 'הקישור הועתק. פתחו Safari / Chrome והדביקו.' : 'לא הצלחנו להעתיק. סמנו את הקישור והעתיקו ידנית.', ok ? 'success' : 'error');
   };
 
-  const login = async () => {
-    setBusy(true);
+  const login = async (provider: 'linkedin' | 'google') => {
+    setBusy(provider);
     try {
-      await signInWithLinkedIn(); // redirects to LinkedIn
+      await (provider === 'google' ? signInWithGoogle() : signInWithLinkedIn()); // redirects to the provider
     } catch {
-      toast('ההתחברות ל-LinkedIn נכשלה, נסו שוב', 'error');
-      setBusy(false);
+      toast(provider === 'google' ? 'ההתחברות עם Google נכשלה, נסו שוב' : 'ההתחברות ל-LinkedIn נכשלה, נסו שוב', 'error');
+      setBusy(null);
     }
   };
 
@@ -81,7 +93,7 @@ export function Welcome() {
           <div className="mb-3 rounded-2xl border border-amber-300 bg-amber-50 p-3.5 text-start text-amber-950">
             <p className="text-sm font-bold">פתחתם את KONEKT בתוך {inApp}</p>
             <p className="mt-1 text-xs leading-relaxed">
-              הדפדפן הפנימי לא שומר סיסמאות ולא תומך ב-FaceID, אז ההתחברות ל-LinkedIn תהיה איטית. פתחו את הקישור ב-Safari / Chrome והתחברו בשנייה.
+              הדפדפן הפנימי לא שומר סיסמאות ולא תומך ב-FaceID, וההתחברות עם Google לא עובדת בו בכלל. פתחו את הקישור ב-Safari / Chrome והתחברו בשנייה.
             </p>
             <button
               type="button"
@@ -99,13 +111,17 @@ export function Welcome() {
             קיבלתם הזמנה לחדר. אחרי ההתחברות תצטרפו אליו.
           </p>
         )}
-        <button onClick={login} disabled={busy} className="btn-primary flex w-full items-center justify-center gap-2.5 py-4 text-lg">
-          {busy ? <Loader2 size={20} className="animate-spin" /> : <Linkedin size={20} />}
+        <button onClick={() => void login('linkedin')} disabled={!!busy} className="btn-primary flex w-full items-center justify-center gap-2.5 py-4 text-lg">
+          {busy === 'linkedin' ? <Loader2 size={20} className="animate-spin" /> : <Linkedin size={20} />}
           המשך עם LinkedIn
+        </button>
+        <button onClick={() => void login('google')} disabled={!!busy} className="btn-ghost mt-2 flex min-h-[52px] w-full items-center justify-center gap-2.5 text-base font-bold disabled:opacity-60">
+          {busy === 'google' ? <Loader2 size={20} className="animate-spin" /> : <GoogleG />}
+          המשך עם Google
         </button>
         <p className="mt-3 flex items-center justify-center gap-1.5 text-center text-xs leading-relaxed text-muted">
           <Lock size={12} className="shrink-0" />
-          מ-LinkedIn נקבל שם, תמונה ואימייל, להתחברות בלבד. שום דבר לא מתפרסם בפרופיל שלך.
+          מהחשבון נקבל שם, תמונה ואימייל, להתחברות בלבד. שום דבר לא מתפרסם בפרופיל שלך.
         </p>
         <div className="flex justify-center"><PrivacyLink /></div>
       </footer>

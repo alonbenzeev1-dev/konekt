@@ -21,12 +21,12 @@ export async function uploadAvatar(uid: string, file: Blob): Promise<string> {
 }
 
 /**
- * LinkedIn photo URLs expire, so on first login we copy the photo into our own Storage.
+ * Photo URLs from LinkedIn / Google can expire, so on first login we copy the photo into our own Storage.
  * 1) Edge Function "import-avatar" (server-side, reliable)
  * 2) fallback: browser download → upload (works only if LinkedIn's CDN allows CORS)
  * Returns the stored URL, or null if both failed (the UI then asks for a manual photo).
  */
-export async function importLinkedInAvatar(uid: string, pictureUrl: string | null): Promise<string | null> {
+export async function importProviderAvatar(uid: string, pictureUrl: string | null): Promise<string | null> {
   try {
     const { data, error } = await supabase.functions.invoke('import-avatar', { body: {} });
     const url = (data as { avatar_url?: string } | null)?.avatar_url;

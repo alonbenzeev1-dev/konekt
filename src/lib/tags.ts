@@ -10,4 +10,4 @@ export const CAMPUS_TAGS = [
   'נטוורקינג',
 ] as const;
 
-export const MAX_TAGS = 3;
+export const MAX_TAGS = 4;

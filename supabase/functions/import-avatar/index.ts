@@ -1,9 +1,9 @@
-// Supabase Edge Function: copies the signed-in user's LinkedIn photo into the
-// "avatars" bucket (LinkedIn photo URLs expire) and saves it on their profile.
+// Supabase Edge Function: copies the signed-in user's account photo (LinkedIn or Google) into the
+// "avatars" bucket (those photo URLs can expire) and saves it on their profile.
 // Deploy: supabase functions deploy import-avatar   (JWT verification ON — the default)
 //
-// The photo URL is taken from the user's own LinkedIn identity on the server,
-// never from the request body, and only LinkedIn's CDN is allowed.
+// The photo URL is taken from the user's own LinkedIn / Google identity on the server,
+// never from the request body, and only LinkedIn's and Google's image hosts are allowed.
 
 import { createClient } from 'npm:@supabase/supabase-js@2';
 
@@ -26,9 +26,13 @@ Deno.serve(async (req) => {
   if (authErr || !user) return json({ error: 'unauthorized' }, 401);
 
   const meta = (user.user_metadata ?? {}) as Record<string, unknown>;
-  const ident = (user.identities?.find((i) => i.provider === 'linkedin_oidc')?.identity_data ?? {}) as Record<string, unknown>;
-  const picture = [meta.picture, meta.avatar_url, ident.picture].find((v): v is string => typeof v === 'string' && v.length > 0);
-  if (!picture) return json({ error: 'no linkedin photo' }, 404);
+  const idents = (user.identities ?? [])
+    .filter((i) => i.provider === 'linkedin_oidc' || i.provider === 'google')
+    .map((i) => (i.identity_data ?? {}) as Record<string, unknown>);
+  const picture = [meta.picture, meta.avatar_url, ...idents.flatMap((d) => [d.picture, d.avatar_url])].find(
+    (v): v is string => typeof v === 'string' && v.length > 0,
+  );
+  if (!picture) return json({ error: 'no account photo' }, 404);
 
   let url: URL;
   try {
@@ -36,16 +40,18 @@ Deno.serve(async (req) => {
   } catch {
     return json({ error: 'bad photo url' }, 400);
   }
-  if (url.protocol !== 'https:' || !/(^|\.)licdn\.com$/i.test(url.hostname)) return json({ error: 'photo host not allowed' }, 400);
+  if (url.protocol !== 'https:' || !/(^|\.)(licdn\.com|googleusercontent\.com)$/i.test(url.hostname)) return json({ error: 'photo host not allowed' }, 400);
+  // Google serves a 96 px thumbnail by default: ask for a larger one
+  if (/googleusercontent\.com$/i.test(url.hostname)) url.href = url.href.replace(/=s\d+(-c)?$/, '=s400-c');
 
-  const res = await fetch(url, { redirect: 'error' }); // never follow off the LinkedIn CDN
+  const res = await fetch(url, { redirect: 'error' }); // never follow off the image host
   const type = res.headers.get('content-type') ?? '';
   if (!res.ok || !/^image\/(jpeg|png|webp)/.test(type)) return json({ error: 'photo download failed' }, 502);
   const bytes = new Uint8Array(await res.arrayBuffer());
   if (bytes.byteLength > 2_000_000) return json({ error: 'photo too large' }, 413);
 
   const ext = type.includes('png') ? 'png' : type.includes('webp') ? 'webp' : 'jpg';
-  const path = `${user.id}/linkedin-${Date.now()}.${ext}`;
+  const path = `${user.id}/account-${Date.now()}.${ext}`;
   const up = await admin.storage.from('avatars').upload(path, bytes, { contentType: type.split(';')[0], cacheControl: '31536000' });
   if (up.error) return json({ error: up.error.message }, 500);
 

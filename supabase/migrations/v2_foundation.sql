@@ -184,7 +184,9 @@ $$;
 -- 3. Freeze rules in the places people reach each other
 -- ---------------------------------------------------------------------
 -- circles: a frozen person sees only themselves (no discovery) and is not listed for others
-create or replace function public.get_group_members(grp uuid)
+-- (dropped first: the return columns of an older copy differ, and Postgres refuses to change a return type in place)
+drop function if exists public.get_group_members(uuid);
+create function public.get_group_members(grp uuid)
 returns table (
   member_id        uuid,
   first_name       text,
@@ -213,6 +215,9 @@ as $$
              and not (p.frozen_manual or (p.frozen_until is not null and p.frozen_until > now()))))
   order by gm.joined_at, p.first_name;
 $$;
+-- a dropped-and-recreated function starts with default privileges: close it to anon again, as before
+revoke all on function public.get_group_members(uuid) from public, anon;
+grant execute on function public.get_group_members(uuid) to authenticated;
 
 -- requests: neither side may be frozen ('frozen' for me, the usual 'user unavailable' for them, so nothing leaks)
 drop function if exists public.send_request(uuid, text, text);

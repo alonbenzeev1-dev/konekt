@@ -49,7 +49,7 @@ export function PrivacySheet({ open, onClose }: { open: boolean; onClose: () => 
         </div>
 
         <Section icon={<UserRound size={15} />} title="שתי שכבות של מידע">
-          <p><span className="font-bold text-ink">1. נתוני ההתחברות.</span> כשנכנסים עם LinkedIn (OpenID) אנחנו מקבלים שם, כתובת אימייל ותמונה. הם משמשים רק לזיהוי ולהתחברות, נשמרים בשכבת ההתחברות של המערכת, ולא מוצגים לאף משתמש אחר.</p>
+          <p><span className="font-bold text-ink">1. נתוני ההתחברות.</span> כשנכנסים עם LinkedIn או Google (OpenID) אנחנו מקבלים שם, כתובת אימייל ותמונה. הם משמשים רק לזיהוי ולהתחברות, נשמרים בשכבת ההתחברות של המערכת, ולא מוצגים לאף משתמש אחר.</p>
           <p><span className="font-bold text-ink">2. פרטי הפרופיל שאתם מזינים.</span> שם פרטי, שורת תיאור, סטטוס, תגיות, תמונה וקישורי LinkedIn / Instagram. אלה נפרדים מנתוני ההתחברות, ואתם שולטים בהם ויכולים לערוך אותם בכל רגע.</p>
         </Section>
 

@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Check, Instagram, Linkedin, Loader2, LogOut, MessageSquareHeart, Star, Trash2, UserPlus } from 'lucide-react';
 import { PhotoPicker } from '../components/PhotoPicker';
 import { LinkFields } from '../components/LinkFields';
@@ -11,10 +11,11 @@ import { PushCard } from '../components/PushCard';
 import { AppQrButton } from '../components/AppQrSheet';
 import { DeleteAccountSheet } from '../components/DeleteAccountSheet';
 import { PrivacyLink } from '../components/PrivacyNotice';
-import { supabase } from '../lib/supabase';
+import { providerIdentity, supabase } from '../lib/supabase';
+import { fetchVaultPhone, saveVaultPhone } from '../lib/vault';
 import { toast } from '../lib/notify';
-import { normalizeInstagram, normalizeLinkedIn } from '../lib/social';
-import { isInvalidLinkError, uploadAvatar, upsertProfile } from '../lib/profile';
+import { normalizeInstagram, normalizeLinkedIn, normalizePhone } from '../lib/social';
+import { importProviderAvatar, isInvalidLinkError, uploadAvatar, upsertProfile } from '../lib/profile';
 import type { MyProfile } from '../lib/types';
 
 interface Props {
@@ -35,11 +36,36 @@ export function Profile({ profile, onProfile, visible, onToggle, onSignedOut }: 
   const [photoBusy, setPhotoBusy] = useState(false);
   const [saving, setSaving] = useState(false);
   const [deleting, setDeleting] = useState(false);
+  const [phone, setPhone] = useState('');
+  const [phoneSaved, setPhoneSaved] = useState('');
+  const [account, setAccount] = useState<{ picture: string | null; label: string | null }>({ picture: null, label: null });
+
+  // the private vault (phone) and the photo of the account I signed in with
+  useEffect(() => {
+    let live = true;
+    void fetchVaultPhone(profile.id).then((p) => {
+      if (!live) return;
+      setPhone(p ?? '');
+      setPhoneSaved(p ?? '');
+    });
+    void supabase.auth.getUser().then(({ data }) => {
+      if (live && data.user) {
+        const i = providerIdentity(data.user);
+        setAccount({ picture: i.picture, label: i.label });
+      }
+    });
+    return () => {
+      live = false;
+    };
+  }, [profile.id]);
 
   const liNorm = normalizeLinkedIn(linkedin);
   const igNorm = instagram.trim() ? normalizeInstagram(instagram) : null;
   const liBad = !!linkedin.trim() && !liNorm;
   const igBad = !!instagram.trim() && !igNorm;
+  const phoneNorm = phone.trim() ? normalizePhone(phone) : null;
+  const phoneBad = !!phone.trim() && !phoneNorm;
+  const phoneChanged = (phoneNorm ?? '') !== phoneSaved;
   const tagsKey = (t: string[]) => [...t].sort().join('|');
   const tagsChanged = tagsKey(tags) !== tagsKey(profile.tags ?? []);
   const toggleTag = (t: string) =>
@@ -51,7 +77,18 @@ export function Profile({ profile, onProfile, visible, onToggle, onSignedOut }: 
     name.trim() !== profile.first_name ||
     (headline.trim() || null) !== profile.headline ||
     liNorm !== profile.linkedin_url ||
-    igNorm !== profile.instagram_handle;
+    igNorm !== profile.instagram_handle ||
+    phoneChanged;
+
+  const useAccountPhoto = async () => {
+    if (!account.picture) return;
+    setPhotoBusy(true);
+    const url = await importProviderAvatar(profile.id, account.picture);
+    setPhotoBusy(false);
+    if (!url) return toast('לא הצלחנו להביא את התמונה מהחשבון. אפשר לבחור מהגלריה או לצלם.', 'error');
+    onProfile({ ...profile, avatar_url: url });
+    toast('התמונה עודכנה', 'success');
+  };
 
   const changePhoto = async (file: File) => {
     setPhotoBusy(true);
@@ -69,8 +106,8 @@ export function Profile({ profile, onProfile, visible, onToggle, onSignedOut }: 
   };
 
   const save = async () => {
-    if (!name.trim() || liBad || igBad) {
-      toast(!name.trim() ? 'צריך שם פרטי' : 'הקישור לא תקין', 'error');
+    if (!name.trim() || liBad || igBad || phoneBad) {
+      toast(!name.trim() ? 'צריך שם פרטי' : phoneBad ? 'מספר הטלפון לא תקין' : 'הקישור לא תקין', 'error');
       return;
     }
     setSaving(true);
@@ -84,6 +121,10 @@ export function Profile({ profile, onProfile, visible, onToggle, onSignedOut }: 
         ...(tagsChanged ? { tags } : {}),
         ...(intentChanged ? { current_intent: intent.trim() || null } : {}),
       });
+      if (phoneChanged) {
+        if (await saveVaultPhone(profile.id, phoneNorm, p.linkedin_url, p.instagram_handle)) setPhoneSaved(phoneNorm ?? '');
+        else toast('הטלפון לא נשמר. נסו שוב מאוחר יותר.', 'error');
+      }
       onProfile(p);
       toast('נשמר', 'success');
     } catch (e) {
@@ -126,8 +167,8 @@ export function Profile({ profile, onProfile, visible, onToggle, onSignedOut }: 
               <Linkedin size={13} /> מחובר עם LinkedIn <Check size={13} strokeWidth={3} />
             </li>
           ) : (
-            <li className="inline-flex items-center gap-1.5 rounded-full border border-danger/30 bg-white px-2.5 py-1 text-xs font-bold text-danger">
-              חסר קישור LinkedIn
+            <li className="inline-flex items-center gap-1.5 rounded-full border border-line bg-white px-2.5 py-1 text-xs font-medium text-muted">
+              פרטי קשר: לא חובה
             </li>
           )}
           {igNorm && (
@@ -139,14 +180,13 @@ export function Profile({ profile, onProfile, visible, onToggle, onSignedOut }: 
       </section>
 
       <section className="card rounded-3xl p-5">
-        <div className="relative">
-          <PhotoPicker preview={profile.avatar_url} onPick={changePhoto} size={108} />
-          {photoBusy && (
-            <div className="absolute inset-0 flex items-center justify-center">
-              <Loader2 className="animate-spin text-primary" />
-            </div>
-          )}
-        </div>
+        <PhotoPicker
+          preview={profile.avatar_url}
+          onPick={changePhoto}
+          size={108}
+          busy={photoBusy}
+          provider={account.picture && account.label ? { label: `מ-${account.label}`, onUse: () => void useAccountPhoto() } : null}
+        />
         <label className="mt-5 block">
           <span className="mb-1.5 block text-xs font-bold text-ink">שם פרטי</span>
           <input className="field font-bold" value={name} maxLength={30} onChange={(e) => setName(e.target.value)} />
@@ -196,7 +236,7 @@ export function Profile({ profile, onProfile, visible, onToggle, onSignedOut }: 
               עוד לא הוספתם LinkedIn. עם קישור, אחרים יכולים לבקש חיבור אליכם, ואתם יכולים לשתף אותו בחדרים ובאישור בקשות.
             </p>
           )}
-          <LinkFields linkedin={linkedin} onLinkedin={setLinkedin} instagram={instagram} onInstagram={setInstagram} linkedinError={liBad} instagramError={igBad} />
+          <LinkFields linkedin={linkedin} onLinkedin={setLinkedin} instagram={instagram} onInstagram={setInstagram} linkedinError={liBad} instagramError={igBad} phone={phone} onPhone={setPhone} phoneError={phoneBad} />
         </div>
         <button onClick={save} disabled={!dirty || saving} className="btn-primary mt-5 flex w-full items-center justify-center gap-2 py-3">
           {saving && <Loader2 size={18} className="animate-spin" />}

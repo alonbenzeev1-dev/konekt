@@ -2,63 +2,48 @@ import { useEffect, useState } from 'react';
 import { Bell, Loader2, LogOut, MapPin, Check } from 'lucide-react';
 import { Wordmark } from '../components/Logo';
 import { PhotoPicker } from '../components/PhotoPicker';
-import { LinkFields } from '../components/LinkFields';
-import { TypewriterInput } from '../components/TypewriterInput';
 import { supabase } from '../lib/supabase';
-import { normalizeInstagram, normalizeLinkedIn } from '../lib/social';
 import { LOCATION_NOTICE, PrivacyLink, ROOM_NOTICE, VISIBLE_NOTICE, writePrivacyAck } from '../components/PrivacyNotice';
-import { importLinkedInAvatar, isInvalidLinkError, upsertProfile, uploadAvatar } from '../lib/profile';
+import { importProviderAvatar, upsertProfile, uploadAvatar } from '../lib/profile';
 import { requestGeoPermission } from '../lib/geo';
-import { getPendingJoin } from '../lib/invite';
 import { requestNotificationPermission, subscribeToPush, toast } from '../lib/notify';
 import type { MyProfile } from '../lib/types';
 
 interface Props {
   uid: string;
   initialName: string;
-  linkedinPicture: string | null;
+  /** The photo of the account used to sign in (Google / LinkedIn), if it has one. */
+  providerPhoto: string | null;
+  /** "Google" or "LinkedIn", for the button. */
+  providerLabel: string | null;
   onDone: (p: MyProfile) => void;
 }
 
-/** Right after LinkedIn login: confirm name, short headline, paste LinkedIn URL (required), optional Instagram. */
-export function CompleteProfile({ uid, initialName, linkedinPicture, onDone }: Props) {
+/**
+ * Right after sign-in: a first name and one photo, nothing else. Tags and contact details are optional and live in
+ * the profile, so nobody is stopped at the door (a QR scanner in a lecture hall is in the app in seconds).
+ */
+export function CompleteProfile({ uid, initialName, providerPhoto, providerLabel, onDone }: Props) {
   const [name, setName] = useState(initialName);
-  const [headline, setHeadline] = useState('');
-  const [intent, setIntent] = useState('');
-  const [linkedin, setLinkedin] = useState('');
-  const [instagram, setInstagram] = useState('');
   const [file, setFile] = useState<File | null>(null);
-  const [preview, setPreview] = useState<string | null>(linkedinPicture);
+  const [useProvider, setUseProvider] = useState(!!providerPhoto);
+  const [preview, setPreview] = useState<string | null>(providerPhoto);
   const [busy, setBusy] = useState<string | null>(null);
   const [tried, setTried] = useState(false);
-  // arrived through a room invite (QR / ?join=): LinkedIn can wait, so nobody is stopped at the door
-  const [viaInvite] = useState(() => !!getPendingJoin());
 
   useEffect(() => () => { if (file && preview) URL.revokeObjectURL(preview); }, [file, preview]);
 
-  const liNorm = normalizeLinkedIn(linkedin);
-  const igNorm = instagram.trim() ? normalizeInstagram(instagram) : null;
-  const liMissing = !linkedin.trim();
-  const liBad = liMissing ? !viaInvite : !liNorm; // required, except through a room invite; a value that is typed must always be valid
-  const igBad = !!instagram.trim() && !igNorm;
-  const ready = name.trim().length > 0 && !liBad && !igBad;
+  const hasPhoto = !!file || (useProvider && !!providerPhoto);
+  const ready = name.trim().length > 0 && hasPhoto;
 
   const submit = async () => {
     setTried(true);
     if (!ready) {
-      toast(
-        !name.trim()
-          ? 'מה השם הפרטי שלך?'
-          : liMissing
-            ? 'חובה להדביק קישור לפרופיל LinkedIn כדי להצטרף'
-            : liBad
-              ? 'קישור ה-LinkedIn לא תקין. הדביקו קישור בפורמט linkedin.com/in/השם-שלכם'
-              : 'שם המשתמש באינסטגרם לא תקין',
-        'error',
-      );
+      toast(!name.trim() ? 'מה השם הפרטי שלך?' : 'צריך תמונה אחת: מהחשבון, מהגלריה או צילום עכשיו', 'error');
       return;
     }
-    writePrivacyAck();
+    writePrivacyAck(); // the notice is right above this button
+    // iOS: the permission prompt must start inside the tap, before any await.
     const permP = requestNotificationPermission();
     try {
       setBusy('מבקש מיקום…');
@@ -72,11 +57,10 @@ export function CompleteProfile({ uid, initialName, linkedinPicture, onDone }: P
       setBusy('שומר…');
       let profile = await upsertProfile(uid, {
         first_name: name.trim().slice(0, 30),
-        headline: headline.trim().slice(0, 60) || null,
-        ...(intent.trim() ? { current_intent: intent.trim().slice(0, 60) } : {}),
-        linkedin_url: liNorm,
-        instagram_handle: igNorm,
-        avatar_url: file ? null : linkedinPicture,
+        headline: null,
+        linkedin_url: null,
+        instagram_handle: null,
+        avatar_url: file ? null : providerPhoto,
         is_visible: true,
         ...(pos ? { lat: pos.coords.latitude, lng: pos.coords.longitude } : {}),
       });
@@ -84,9 +68,9 @@ export function CompleteProfile({ uid, initialName, linkedinPicture, onDone }: P
       setBusy('שומר תמונה…');
       let avatar: string | null = null;
       if (file) avatar = await uploadAvatar(uid, file).catch(() => null);
-      else avatar = await importLinkedInAvatar(uid, linkedinPicture);
+      else avatar = await importProviderAvatar(uid, providerPhoto);
       if (avatar && avatar !== profile.avatar_url) profile = { ...profile, avatar_url: avatar };
-      if (!avatar) toast('לא הצלחנו לשמור את תמונת ה-LinkedIn — אפשר להעלות תמונה בפרופיל', 'info');
+      if (!avatar && file) toast('לא הצלחנו לשמור את התמונה. אפשר להעלות אותה שוב בפרופיל.', 'info');
 
       const perm = await permP;
       if (perm === 'granted') void subscribeToPush(uid);
@@ -94,7 +78,7 @@ export function CompleteProfile({ uid, initialName, linkedinPicture, onDone }: P
       onDone(profile);
     } catch (e) {
       console.error(e);
-      toast(isInvalidLinkError(e) ? 'הקישור ל-LinkedIn לא תקין. הדביקו קישור בפורמט linkedin.com/in/השם-שלכם' : 'משהו השתבש — נסו שוב', 'error');
+      toast('משהו השתבש — נסו שוב', 'error');
       setBusy(null);
     }
   };
@@ -130,7 +114,7 @@ export function CompleteProfile({ uid, initialName, linkedinPicture, onDone }: P
 
       <div className="mt-6 text-center">
         <h1 className="text-2xl leading-tight font-extrabold text-ink">כמעט שם{initialName ? `, ${initialName}` : ''}</h1>
-        <p className="mt-1 text-sm text-muted">עוד כמה פרטים וזהו. 15 שניות.</p>
+        <p className="mt-1 text-sm text-muted">שם פרטי ותמונה. זה הכול.</p>
       </div>
 
       <main className="mt-6 flex-1 space-y-4">
@@ -138,49 +122,39 @@ export function CompleteProfile({ uid, initialName, linkedinPicture, onDone }: P
           <div className="flex flex-col items-center">
             <PhotoPicker
               preview={preview}
-              size={96}
-              label="החלפת התמונה מ-LinkedIn"
+              size={104}
+              provider={
+                providerPhoto && providerLabel
+                  ? {
+                      label: `מ-${providerLabel}`,
+                      onUse: () => {
+                        setFile(null);
+                        setUseProvider(true);
+                        setPreview(providerPhoto);
+                      },
+                    }
+                  : null
+              }
               onPick={(f) => {
                 setFile(f);
+                setUseProvider(false);
                 setPreview(URL.createObjectURL(f));
               }}
             />
-            <p className="mt-2 text-center text-xs text-muted">{file ? 'תמונה חדשה' : 'התמונה מ-LinkedIn'} · אפשר להחליף</p>
+            {tried && !hasPhoto && <p className="mt-2 text-center text-xs font-bold text-danger">צריך תמונה כדי שאחרים יזהו אתכם</p>}
           </div>
-          <div className="mt-4 space-y-4">
-            <label className="block">
-              <span className="mb-1.5 block text-xs font-bold text-ink">שם פרטי</span>
-              <input className={`field font-bold ${tried && !name.trim() ? '!border-danger' : ''}`} maxLength={30} value={name} onChange={(e) => setName(e.target.value)} autoComplete="given-name" />
-            </label>
-            <label className="block">
-              <span className="mb-1.5 flex items-center justify-between text-xs font-bold text-ink">
-                <span>שורת תיאור קצרה <span className="font-normal text-muted">(מופיעה בסביבה)</span></span>
-                <span className="font-normal text-muted tabular-nums">{headline.length}/60</span>
-              </span>
-              <input className="field" maxLength={60} value={headline} onChange={(e) => setHeadline(e.target.value)} placeholder="למשל: מדעי המחשב, שנה ב׳" />
-            </label>
-            <div>
-              <label htmlFor="onboarding-intent" className="mb-1.5 block text-xs font-bold text-ink">
-                מה הקטע שלך כרגע? <span className="font-normal text-muted">(לא חובה)</span>
-              </label>
-              <TypewriterInput id="onboarding-intent" value={intent} onChange={setIntent} />
-            </div>
-          </div>
+          <label className="mt-4 block">
+            <span className="mb-1.5 block text-xs font-bold text-ink">שם פרטי</span>
+            <input
+              className={`field font-bold ${tried && !name.trim() ? '!border-danger' : ''}`}
+              maxLength={30}
+              value={name}
+              onChange={(e) => setName(e.target.value)}
+              autoComplete="given-name"
+            />
+          </label>
         </section>
-
-        <section className="card rounded-2xl p-4">
-          <h2 className="mb-3 text-sm font-bold text-ink">הקישורים שלך</h2>
-          <LinkFields
-            linkedin={linkedin}
-            onLinkedin={setLinkedin}
-            instagram={instagram}
-            onInstagram={setInstagram}
-            linkedinError={tried && liBad}
-            instagramError={igBad}
-            required={!viaInvite}
-            autoCapture
-          />
-        </section>
+        <p className="px-2 text-center text-xs leading-relaxed text-muted">תגיות ופרטי קשר (LinkedIn, אינסטגרם, טלפון) אפשר להוסיף בפרופיל, מתי שנוח. זה לא חובה.</p>
       </main>
 
       <footer className="py-5 safe-bottom">

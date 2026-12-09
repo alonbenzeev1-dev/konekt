@@ -1,5 +1,5 @@
 import { useEffect, useRef } from 'react';
-import { CheckCircle2, ClipboardPaste, ExternalLink, Instagram, Linkedin, Lock } from 'lucide-react';
+import { CheckCircle2, ClipboardPaste, ExternalLink, Instagram, Linkedin, Lock, Phone } from 'lucide-react';
 import { toast } from '../lib/notify';
 import { extractLinkedIn, normalizeInstagram, normalizeLinkedIn } from '../lib/social';
 
@@ -14,6 +14,10 @@ interface Props {
   onInstagram: (v: string) => void;
   linkedinError?: boolean;
   instagramError?: boolean;
+  /** Optional phone number (kept in the private contact vault). Shown only when onPhone is given. */
+  phone?: string;
+  onPhone?: (v: string) => void;
+  phoneError?: boolean;
   required?: boolean;
   /** Onboarding: pick a LinkedIn profile link off the clipboard automatically on mount or return to tab. */
   autoCapture?: boolean;
@@ -193,6 +197,27 @@ export function LinkFields(p: Props) {
           onChange={(e) => p.onInstagram(e.target.value)}
         />
       </label>
+
+      {p.onPhone && (
+        <label className="block">
+          <span className="mb-1.5 flex items-center gap-1.5 text-xs font-bold text-ink">
+            טלפון <span className="font-normal text-muted">(לא חובה)</span>
+          </span>
+          <PrefixInput
+            prefix=""
+            icon={<Phone size={17} className="text-cta" />}
+            error={p.phoneError}
+            inputMode="tel"
+            autoComplete="tel"
+            placeholder="050-1234567"
+            value={p.phone ?? ''}
+            onChange={(e) => p.onPhone?.(e.target.value)}
+          />
+          <span className={`mt-1.5 block text-[11px] leading-snug ${p.phoneError ? 'text-danger' : 'text-muted'}`}>
+            {p.phoneError ? 'מספר לא תקין. אפשר 050-1234567 או +972501234567.' : 'נשמר בכספת פרטית ולא מוצג לאף אחד.'}
+          </span>
+        </label>
+      )}
 
       <p className="flex items-start gap-1.5 rounded-xl bg-primary-soft px-3 py-2 text-xs leading-relaxed text-ink/80">
         <Lock size={13} className="mt-0.5 shrink-0 text-primary" />

@@ -24,7 +24,7 @@ import { useGroups } from './hooks/useGroups';
 import { useGroupCandidates } from './hooks/useGroupCandidates';
 import { useGuide } from './hooks/useGuide';
 import { useNow } from './hooks/useNow';
-import { isConfigured, linkedInIdentity, supabase } from './lib/supabase';
+import { isConfigured, providerIdentity, supabase } from './lib/supabase';
 import { fetchMyProfile, setVisible } from './lib/profile';
 import { subscribeToPush, toast } from './lib/notify';
 import { readPrivacyAck, writePrivacyAck } from './components/PrivacyNotice';
@@ -36,7 +36,7 @@ import type { MyProfile } from './lib/types';
 type Boot =
   | { stage: 'loading' }
   | { stage: 'welcome' }
-  | { stage: 'complete'; uid: string; name: string; picture: string | null }
+  | { stage: 'complete'; uid: string; name: string; picture: string | null; label: string | null }
   | { stage: 'ready' };
 
 export default function App() {
@@ -64,9 +64,9 @@ function ConfiguredApp() {
         setProfile(p);
         setBoot({ stage: 'ready' });
       } else {
-        const id = linkedInIdentity(user);
+        const id = providerIdentity(user);
         markJoinAuto(); // a brand-new member who came through an invite joins the room without another prompt
-        setBoot({ stage: 'complete', uid: user.id, name: id.firstName, picture: id.picture });
+        setBoot({ stage: 'complete', uid: user.id, name: id.firstName, picture: id.picture, label: id.label });
       }
     } catch {
       toast('אין חיבור לשרת', 'error');
@@ -98,7 +98,8 @@ function ConfiguredApp() {
         <CompleteProfile
           uid={boot.uid}
           initialName={boot.name}
-          linkedinPicture={boot.picture}
+          providerPhoto={boot.picture}
+          providerLabel={boot.label}
           onDone={(p) => {
             setProfile(p);
             setBoot({ stage: 'ready' });

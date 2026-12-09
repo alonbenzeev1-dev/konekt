@@ -114,3 +114,16 @@ export function whatsappInviteUrl(): string {
   const text = `היי! אני על KONEKT — רואים מי נמצא סביבך עכשיו בקמפוס ומתחברים בקליק. פשוט תתחברו 👇\n${window.location.origin}`;
   return `https://wa.me/?text=${encodeURIComponent(text)}`;
 }
+
+/**
+ * A phone number as typed ("050-123 4567", "+972 50 123 4567", "00972501234567") -> "+972501234567", or null.
+ * Israeli local numbers (leading 0) become +972; anything else must already look international.
+ */
+export function normalizePhone(input: string): string | null {
+  let v = clean(input).replace(/[^\d+]/g, '');
+  if (!v) return null;
+  if (v.startsWith('00')) v = '+' + v.slice(2);
+  else if (/^0\d{8,9}$/.test(v)) v = '+972' + v.slice(1);
+  else if (!v.startsWith('+') && /^972\d{8,9}$/.test(v)) v = '+' + v;
+  return /^\+?\d{7,15}$/.test(v) ? v : null;
+}
