@@ -92,6 +92,10 @@ export interface Group {
   invites_locked?: boolean;
   /** One message pinned at the top of the room (only the creator sets it). */
   pinned_message_id?: string | null;
+  /** v2_foundation.sql: what kind of circle this is, whether anyone can join it, its place code (?space=). */
+  kind?: 'room' | 'university' | 'faculty' | 'club' | 'interest' | 'event';
+  is_open?: boolean;
+  space_code?: string | null;
 }
 
 /** A group member as returned by get_group_members: links only when they chose to share. */

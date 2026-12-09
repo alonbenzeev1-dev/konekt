@@ -22,10 +22,16 @@ Commands: `npm run dev`, `npm run build` (`tsc -b && vite build`; must be clean 
 - `supabase/migrations/delete_account.sql` delete_own_account() (deletes auth.users; everything cascades). The app removes the photo files through the Storage API first.
 - `supabase/migrations/v2_foundation.sql` v2 step 1: freeze mode (set_freeze, profiles.frozen_until / frozen_manual, hidden + blind, chats stay), get_nearby_users with proximity 1-3 + shared_circles (never meters, 60 min window), contact_vault + share_contacts / get_shared_contacts (a value leaves the vault only after the owner shares it inside an open chat), circles (groups.kind / space_code / is_open, starter TAU circles, list_open_circles / join_circle / join_space / resolve_space)
 - `supabase/migrations/v2_message_requests.sql` v2 step 3: send_message_request (1-120 chars, server decides "nearby" vs "circle" source, must be within 400 m or share a circle), ignore_request (silent: the sender's row disappears), connection_requests.source / source_group_id / status 'ignored'
+- `supabase/migrations/v2_circles.sql` v2 step 4: get_group_members caps an OPEN circle at its 300 most recent joiners (+ me), my_circle_counts() gives the real head-counts
 - `supabase/migrations/current_intent.sql` profiles.current_intent (+ current_intent_at set by a trigger); get_nearby_users / get_group_members / get_public_profiles return it while fresh (8 h)
 - `supabase/migrations/campus_tags.sql` profiles.tags (max 3) + get_nearby_users returning tags
 - `supabase/functions/` import-avatar, send-push (Web Push; replaces the old `push`)
 - `supabase/migrations/push_subscriptions.sql` push_subscriptions (RLS own rows) + save_push_subscription RPC
+
+## Circles (v2)
+- מעגלים tab: my circles as a horizontal row of cards, then open circles to join (list_open_circles / join_circle: the university, faculties, clubs, interests seeded by v2_foundation.sql). A frozen person sees a lock card with a one-tap thaw (set_freeze 'off').
+- Inside a circle (GroupChat): two tabs, פורום (the existing message stream, polls, reactions, pins) and חברי המעגל (CircleMembers: people near me first with a "לידך עכשיו" mark from the radar list, a "בקשת שיחה" button on everyone, QR / add / leave). Tapping a sender's avatar in the forum opens the same 120-character request (MessageRequestSheet). The forum is not threaded yet: it is a stream.
+- Big open circles list only the latest 300 members; the real count comes from my_circle_counts(). Messages of a big circle all reach every member (no paging yet).
 
 ## Message requests (v2) and contact sharing
 - One kind of request: a message of up to 120 characters (the only way to start a conversation). The receiver sees who, where from ("לידך עכשיו" / "ממעגל X", computed by the server) and the message, and answers "אשר ופתח שיחה" (respond_request, opens a 24 h chat) or "התעלם" (ignore_request: silent; the sender's request vanishes on their side, asking again within 7 days is a no-op).

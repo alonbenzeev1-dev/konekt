@@ -1,7 +1,8 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { ArrowDown, ArrowRight, BarChart3, Check, ChevronLeft, Instagram, Linkedin, Loader2, LogOut, MapPin, MessageCircle, Pin, PinOff, Plus, QrCode, SendHorizontal, Smile, UserPlus, Users } from 'lucide-react';
+import { ArrowDown, ArrowRight, BarChart3, Check, ChevronLeft, Instagram, Linkedin, Loader2, MapPin, Pin, PinOff, Plus, QrCode, SendHorizontal, Smile, Users } from 'lucide-react';
 import { Avatar } from '../components/Avatar';
-import { BottomSheet } from '../components/BottomSheet';
+import { CircleMembers } from '../components/CircleMembers';
+import { MessageRequestSheet, type RequestTarget } from '../components/MessageRequestSheet';
 import { AddMembersSheet, type GroupCandidate } from '../components/CreateGroupSheet';
 import { EmojiPicker, insertAtCursor } from '../components/EmojiPicker';
 import { InviteSheet } from '../components/InviteSheet';
@@ -20,6 +21,7 @@ import { useTyping } from '../hooks/useTyping';
 import { instagramUrl, normalizeInstagram, safeProfileUrl } from '../lib/social';
 import { formatClock } from '../lib/time';
 import { MAX_GROUP_MEMBERS, type GroupsData } from '../hooks/useGroups';
+import type { Inbox } from '../hooks/useInbox';
 import type { GroupMember, GroupMessage, Platform } from '../lib/types';
 
 interface Props {
@@ -30,6 +32,11 @@ interface Props {
   candidates: GroupCandidate[];
   /** Which of MY links exist: decides whether sharing them is possible. */
   myLinks: Record<Platform, boolean>;
+  /** To ask a member to talk (a message request), and to open the chat once it exists. */
+  inbox: Inbox;
+  onOpenChat: (chatId: string) => void;
+  /** People on my radar right now (marked in the member list). */
+  nearbyIds: ReadonlySet<string>;
   onBack: () => void;
 }
 
@@ -69,10 +76,11 @@ function MemberLinks({ m }: { m: GroupMember }) {
   );
 }
 
-export function GroupChat({ myId, groupId, groups, candidates, myLinks, onBack }: Props) {
+export function GroupChat({ myId, groupId, groups, candidates, myLinks, inbox, onOpenChat, nearbyIds, onBack }: Props) {
   const [text, setText] = useState('');
   const [sending, setSending] = useState(false);
-  const [showMembers, setShowMembers] = useState(false);
+  const [view, setView] = useState<'forum' | 'members'>('forum');
+  const [requestFor, setRequestFor] = useState<RequestTarget | null>(null);
   const [showInvite, setShowInvite] = useState(false);
   const [adding, setAdding] = useState(false);
   const [leaving, setLeaving] = useState(false);
@@ -111,7 +119,7 @@ export function GroupChat({ myId, groupId, groups, candidates, myLinks, onBack }
 
   const { refreshMembers } = groups;
   const openMembers = () => {
-    setShowMembers(true);
+    setView('members');
     void refreshMembers(groupId); // picks up people who left or joined since the last refresh
   };
 
@@ -122,7 +130,6 @@ export function GroupChat({ myId, groupId, groups, candidates, myLinks, onBack }
     setLeaving(false);
     if (error) return toast('לא הצלחנו לעזוב', 'error');
     toast(`עזבת את "${group.name}"`, 'info');
-    setShowMembers(false);
     history.back(); // popstate → back to the chats list
   };
 
@@ -230,7 +237,7 @@ export function GroupChat({ myId, groupId, groups, candidates, myLinks, onBack }
                     <span className="truncate">{group.location_tag}</span>
                   </span>
                 )}
-                <span className="shrink-0 tabular-nums">{members.length} חברים</span>
+                <span className="shrink-0 tabular-nums">{(groups.counts[groupId] ?? members.length).toLocaleString('he-IL')} חברים</span>
               </span>
             </span>
             <ChevronLeft size={16} className="shrink-0 text-muted" />
@@ -244,7 +251,46 @@ export function GroupChat({ myId, groupId, groups, candidates, myLinks, onBack }
             הזמנה / QR
           </button>
         </div>
+        <div role="tablist" aria-label="תצוגת המעגל" className="mt-2 grid grid-cols-2 gap-1 rounded-xl border border-line bg-bg p-1">
+          {(
+            [
+              ['forum', 'פורום'],
+              ['members', `חברי המעגל${group ? ` · ${(groups.counts[groupId] ?? members.length).toLocaleString('he-IL')}` : ''}`],
+            ] as const
+          ).map(([id, label]) => (
+            <button
+              key={id}
+              role="tab"
+              aria-selected={view === id}
+              onClick={() => (id === 'members' ? openMembers() : setView('forum'))}
+              className={`min-h-[44px] rounded-lg text-sm font-bold transition-colors ${view === id ? 'border border-line bg-card text-cta-press shadow-sm' : 'text-muted'}`}
+            >
+              {label}
+            </button>
+          ))}
+        </div>
       </header>
+
+      {view === 'members' && (
+        <CircleMembers
+          group={group}
+          members={members}
+          total={groups.counts[groupId] ?? members.length}
+          myId={myId}
+          nearbyIds={nearbyIds}
+          linksFor={(m) => <MemberLinks m={m} />}
+          onRequest={(m) => setRequestFor({ id: m.member_id, first_name: m.first_name, avatar_url: m.avatar_url, headline: m.headline, current_intent: m.current_intent })}
+          onInvite={() => setShowInvite(true)}
+          onAdd={() => setAdding(true)}
+          addLabel={slots === 0 ? `החדר מלא (${MAX_GROUP_MEMBERS})` : 'הוסף משתתף'}
+          addDisabled={slots === 0 || !!group?.is_open}
+          onLeave={leave}
+          leaving={leaving}
+        />
+      )}
+
+      {/* the forum: kept mounted (just hidden) while the member list is shown, so nothing resets */}
+      <div className={view === 'forum' ? 'contents' : 'hidden'}>
 
       {pinned && (
         <PinnedBar
@@ -297,7 +343,7 @@ export function GroupChat({ myId, groupId, groups, candidates, myLinks, onBack }
       <div className="relative flex min-h-0 flex-1 flex-col">
         <main ref={mainRef} onScroll={onScroll} className="flex-1 space-y-1.5 overflow-y-auto overscroll-contain px-3 py-4">
           <p className="mx-auto mb-3 w-fit max-w-full rounded-full bg-card px-3 py-1 text-center text-[11px] text-muted shadow-sm">
-            🔒 חדר פרטי · רק החברים רואים את ההודעות
+            {group?.is_open ? '👥 מעגל פתוח · החברים בו רואים את ההודעות' : '🔒 חדר פרטי · רק החברים רואים את ההודעות'}
           </p>
           {group?.description && <p dir="auto" className="mx-auto mb-3 max-w-[320px] text-center text-xs leading-relaxed text-ink/70">{group.description}</p>}
           {!group && <p className="pt-6 text-center text-sm text-muted">החדר לא זמין.</p>}
@@ -309,7 +355,17 @@ export function GroupChat({ myId, groupId, groups, candidates, myLinks, onBack }
             const lit = highlight === m.id ? 'rounded-2xl ring-2 ring-primary ring-offset-2 ring-offset-bg transition-shadow' : '';
             const avatar = (
               <span className="me-2 mt-auto w-7 shrink-0">
-                {first ? <Avatar url={sender?.avatar_url ?? null} name={sender?.first_name ?? '?'} size={28} /> : null}
+                {first ? (
+                  <button
+                    type="button"
+                    disabled={!sender}
+                    onClick={() => sender && setRequestFor({ id: sender.member_id, first_name: sender.first_name, avatar_url: sender.avatar_url, headline: sender.headline, current_intent: sender.current_intent })}
+                    aria-label={`בקשת שיחה עם ${sender?.first_name ?? 'חבר/ה'}`}
+                    className="-m-2 block rounded-full p-2 active:scale-95"
+                  >
+                    <Avatar url={sender?.avatar_url ?? null} name={sender?.first_name ?? '?'} size={28} />
+                  </button>
+                ) : null}
               </span>
             );
             const pills = <ReactionPills pills={pillsOf(m)} mine={mine} onToggle={(e) => void react(m.id, e)} />;
@@ -482,6 +538,7 @@ export function GroupChat({ myId, groupId, groups, candidates, myLinks, onBack }
           <SendHorizontal size={19} className="-scale-x-100" />
         </button>
       </form>
+      </div>
 
       <MessageActions
         open={!!actionFor}
@@ -506,67 +563,14 @@ export function GroupChat({ myId, groupId, groups, candidates, myLinks, onBack }
 
       <PollSheet open={pollOpen} onClose={() => setPollOpen(false)} onCreate={(q, o) => groups.createPoll(groupId, q, o)} />
 
-      <BottomSheet open={showMembers} onClose={() => setShowMembers(false)}>
-        <h3 className="text-lg font-extrabold text-ink">
-          <span dir="auto">{group?.name}</span> <span className="text-sm font-medium text-muted tabular-nums">· {members.length} חברים</span>
-        </h3>
-        {group?.location_tag && (
-          <p className="mt-1 inline-flex items-center gap-1 rounded-full bg-primary-soft px-2.5 py-1 text-xs font-bold text-cta-press">
-            <MapPin size={12} /> {group.location_tag}
-          </p>
-        )}
-        {group?.description && <p dir="auto" className="mt-2 text-sm leading-relaxed text-ink/70">{group.description}</p>}
-
-        <ul className="mt-3 space-y-2">
-          {members.map((m) => (
-            <li key={m.member_id} className="card rounded-2xl p-3">
-              <div className="flex items-center gap-3">
-                <Avatar url={m.avatar_url} name={m.first_name} size={44} />
-                <span className="min-w-0 flex-1">
-                  <span dir="auto" className="block truncate text-right font-bold text-ink">
-                    {m.first_name}
-                    {m.member_id === myId && <span className="ms-1.5 text-xs font-medium text-muted">(את/ה)</span>}
-                  </span>
-                  {m.headline && <span dir="auto" className="line-clamp-2 block text-right text-xs leading-snug text-ink/70">{m.headline}</span>}
-                </span>
-              </div>
-              {m.current_intent && (
-                <p dir="auto" className="mt-2 flex items-start gap-1.5 rounded-xl bg-bg px-2.5 py-1.5 text-right text-[13px] leading-snug text-ink/80">
-                  <MessageCircle size={13} aria-hidden className="mt-[3px] shrink-0 text-cta" />
-                  <span>
-                    <span className="font-bold text-ink">כרגע: </span>
-                    {m.current_intent}
-                  </span>
-                </p>
-              )}
-              <MemberLinks m={m} />
-            </li>
-          ))}
-        </ul>
-        <p className="mt-3 text-center text-[11px] text-muted">כל חברי החדר רואים שם, תמונה ותיאור. קישורים מופיעים רק למי ששיתף אותם בחדר הזה.</p>
-
-        <div className="mt-4 space-y-2">
-          <button onClick={() => { setShowMembers(false); setShowInvite(true); }} className="btn-ghost flex w-full items-center justify-center gap-2 text-sm font-bold">
-            <QrCode size={17} /> הזמנה / QR
-          </button>
-          <button
-            onClick={() => setAdding(true)}
-            disabled={slots === 0}
-            className="btn-primary flex w-full items-center justify-center gap-2 disabled:opacity-50"
-          >
-            <UserPlus size={18} />
-            {slots === 0 ? `החדר מלא (${MAX_GROUP_MEMBERS})` : 'הוסף משתתף'}
-          </button>
-        </div>
-        <button
-          onClick={leave}
-          disabled={leaving}
-          className="mx-auto mt-3 flex min-h-[44px] items-center gap-1.5 px-3 text-sm font-bold text-danger disabled:opacity-50"
-        >
-          <LogOut size={15} className="-scale-x-100" />
-          עזוב קבוצה
-        </button>
-      </BottomSheet>
+      <MessageRequestSheet
+        open={!!requestFor}
+        onClose={() => setRequestFor(null)}
+        person={requestFor}
+        myId={myId}
+        inbox={inbox}
+        onOpenChat={onOpenChat}
+      />
 
       <AddMembersSheet
         open={adding}

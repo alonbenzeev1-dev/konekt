@@ -33,6 +33,17 @@ export interface InvitePreview {
   locked?: boolean;
 }
 
+/** A circle anyone can join (list_open_circles). */
+export interface OpenCircle {
+  id: string;
+  name: string;
+  description: string | null;
+  kind: string;
+  space_code: string | null;
+  member_count: number;
+  is_member: boolean;
+}
+
 export interface GroupSummary {
   group: Group;
   last: GroupMessage | null;
@@ -45,6 +56,7 @@ export interface GroupSummary {
 export function useGroups(userId: string | null, activeGroupId: string | null) {
   const [groups, setGroups] = useState<Group[]>([]);
   const [members, setMembers] = useState<Record<string, GroupMember[]>>({});
+  const [counts, setCounts] = useState<Record<string, number>>({}); // real head-counts (the member list of a big circle is capped)
   const [messages, setMessages] = useState<GroupMessage[]>([]);
   const [reactions, setReactions] = useState<ReactionMap>({});
   const [polls, setPolls] = useState<Record<string, GroupPoll>>({});
@@ -118,8 +130,32 @@ export function useGroups(userId: string | null, activeGroupId: string | null) {
         .map((x) => [x.id, [...msgs].reverse().find((y) => y.group_id === x.id)?.created_at ?? x.created_at]);
       return mergeReads(merged, seed);
     });
+    void supabase.rpc('my_circle_counts').then(({ data, error }) => {
+      if (!error && Array.isArray(data)) {
+        setCounts(Object.fromEntries((data as { group_id: string; member_count: number }[]).map((x) => [x.group_id, x.member_count])));
+      }
+    });
     await Promise.all(gs.map((x) => loadMembers(x.id)));
   }, [userId, loadMembers]);
+
+  /** The circles anyone can join. null = not available (migration missing); [] while frozen (discovery is locked). */
+  const listOpenCircles = useCallback(async (): Promise<OpenCircle[] | null> => {
+    const { data, error } = await supabase.rpc('list_open_circles');
+    if (error) return null;
+    return (Array.isArray(data) ? data : []) as OpenCircle[];
+  }, []);
+
+  /** Join an open circle; resolves once it is loaded and ready to open. */
+  const joinCircle = useCallback(
+    async (circleId: string): Promise<Result & { id?: string }> => {
+      const { error } = await supabase.rpc('join_circle', { p_group: circleId });
+      if (error) return { error: error.message };
+      createdByMe.current.add(circleId); // no "someone added you" alert for a circle I joined myself
+      await load();
+      return { error: null, id: circleId };
+    },
+    [load],
+  );
 
   /** One poll with its options and votes: used when a poll message arrives (or was just created) before the list knows it. */
   const loadPoll = useCallback(async (pollId: string) => {
@@ -519,6 +555,9 @@ export function useGroups(userId: string | null, activeGroupId: string | null) {
     pinMessage,
     resetInvite,
     setInvitesLocked,
+    counts,
+    listOpenCircles,
+    joinCircle,
     refresh: load,
     refreshMembers: loadMembers,
   };

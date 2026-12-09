@@ -219,6 +219,18 @@ function Main({ profile, onProfile, onSignedOut }: { profile: MyProfile; onProfi
     return { chats: pending + unreadChats, circles: Object.keys(groups.unread).length };
   }, [inbox.requests, inbox.threads, groups.unread, profile.id, now]);
 
+  // people on my radar right now, for the "near you" mark inside circles
+  const nearbyIds = useMemo<ReadonlySet<string>>(() => new Set(visible ? users.map((u) => u.id) : []), [users, visible]);
+
+  // frozen = hidden and blind; thawing is one tap (set_freeze 'off')
+  const frozen = !!profile.frozen_manual || (!!profile.frozen_until && Date.parse(profile.frozen_until) > now);
+  const thaw = useCallback(async () => {
+    const { error } = await supabase.rpc('set_freeze', { p_mode: 'off' });
+    if (error) return toast('לא הצלחנו להפשיר. נסו שוב.', 'error');
+    onProfile({ ...profile, frozen_until: null, frozen_manual: false });
+    toast('החשבון הופשר', 'success');
+  }, [profile, onProfile]);
+
   const titles: Record<Tab, string> = { radar: '', circles: 'מעגלים', chats: 'צ׳אטים', profile: 'הפרופיל שלי' };
 
   return (
@@ -266,7 +278,7 @@ function Main({ profile, onProfile, onSignedOut }: { profile: MyProfile; onProfi
             onOpenChat={setChatId}
           />
         )}
-        {tab === 'circles' && <CirclesScreen myId={profile.id} groups={groups} candidates={candidates} onOpenGroup={setGroupId} />}
+        {tab === 'circles' && <CirclesScreen myId={profile.id} groups={groups} candidates={candidates} onOpenGroup={setGroupId} frozen={frozen} onThaw={() => void thaw()} />}
         {tab === 'chats' && <ChatsScreen myId={profile.id} inbox={inbox} groups={groups} onOpenChat={setChatId} />}
         {tab === 'profile' && (
           <Profile profile={profile} onProfile={onProfile} visible={visible} onToggle={toggle} onSignedOut={onSignedOut} />
@@ -291,6 +303,12 @@ function Main({ profile, onProfile, onSignedOut }: { profile: MyProfile; onProfi
           groups={groups}
           candidates={candidates}
           myLinks={{ linkedin: !!profile.linkedin_url, instagram: !!profile.instagram_handle }}
+          inbox={inbox}
+          nearbyIds={nearbyIds}
+          onOpenChat={(id) => {
+            setGroupId(null);
+            setChatId(id);
+          }}
           onBack={() => setGroupId(null)}
         />}
     </>
