@@ -1,6 +1,6 @@
 # Konekt
 
-Proximity networking PWA (Hebrew, RTL): see who is within 400 m (active in the last 45 min), then request a chat, LinkedIn or Instagram.
+Proximity networking PWA (Hebrew, RTL): see who is within 400 m (active in the last 60 min), then request a chat, LinkedIn or Instagram.
 
 ## Stack
 React 19 + TypeScript (strict) + Vite 6 + Tailwind 4, lucide-react icons, Supabase (Postgres/RLS, Realtime, Storage, Edge Functions). Deployed on Vercel from `main`.
@@ -20,6 +20,7 @@ Commands: `npm run dev`, `npm run build` (`tsc -b && vite build`; must be clean 
 - `supabase/migrations/wave1_radar_invites.sql` get_nearby_users (400 m, 45 min, active_minutes), get_campus_count (400 m-2 km), konekt_cleanup (wipes coordinates after 45 min), groups.invites_locked + reset_group_invite / set_group_invites_locked, preview/join respect the lock
 - `supabase/migrations/wave2_chat_indexes.sql` indexes on the RLS / filter columns (chats, messages, rooms, reactions, votes, radar) + realtime publication re-assert
 - `supabase/migrations/delete_account.sql` delete_own_account() (deletes auth.users; everything cascades). The app removes the photo files through the Storage API first.
+- `supabase/migrations/v2_foundation.sql` v2 step 1: freeze mode (set_freeze, profiles.frozen_until / frozen_manual, hidden + blind, chats stay), get_nearby_users with proximity 1-3 + shared_circles (never meters, 60 min window), contact_vault + share_contacts / get_shared_contacts (a value leaves the vault only after the owner shares it inside an open chat), circles (groups.kind / space_code / is_open, starter TAU circles, list_open_circles / join_circle / join_space / resolve_space)
 - `supabase/migrations/current_intent.sql` profiles.current_intent (+ current_intent_at set by a trigger); get_nearby_users / get_group_members / get_public_profiles return it while fresh (8 h)
 - `supabase/migrations/campus_tags.sql` profiles.tags (max 3) + get_nearby_users returning tags
 - `supabase/functions/` import-avatar, send-push (Web Push; replaces the old `push`)
@@ -35,12 +36,12 @@ Commands: `npm run dev`, `npm run build` (`tsc -b && vite build`; must be clean 
 - Blocks are mutual, permanent and silent.
 
 ## Radar
-- Main list: 400 m, last seen within 45 min. "קצת יותר רחוק" = 400 m to 2 km (a count only). Cards show a label, never meters: <=60 m "ממש לידך", <=150 m "בבניין / באזור", else "בקמפוס"; plus "פעיל עכשיו" (<=10 min) or "לפני X דק׳". Constants: RADIUS_M / CAMPUS_RADIUS_M in useNearby.ts; the 400 and 45 also live in wave1_radar_invites.sql.
+- Main list: 400 m, last seen within 60 min (v2_foundation.sql; the server sends a 3-level proximity, never a distance). "קצת יותר רחוק" = 400 m to 2 km (a count only). Cards show a label, never meters: <=60 m "ממש לידך", <=150 m "בבניין / באזור", else "בקמפוס"; plus "פעיל עכשיו" (<=10 min) or "לפני X דק׳". Constants: RADIUS_M / CAMPUS_RADIUS_M in useNearby.ts; the 400 and 60 live in v2_foundation.sql.
 
-- Ranking (src/lib/ranking.ts, client-side): status +20 (+10 if it shares a keyword with mine), shared room +15, proximity 30 (flat to 60 m, 20 at 150, 5 at 400), freshness 20 (flat to 10 min, 0 at 45). Radar tiers: "במוקד עכשיו" (top 5 with a status or shared room, rich cards), filter pills, compact rows for the rest.
+- Ranking (src/lib/ranking.ts, client-side): status +20 (+10 if it shares a keyword with mine), shared room +15, proximity 30 (flat to 60 m, 20 at 150, 5 at 400), freshness 20 (flat to 10 min, 0 at 60). Radar tiers: "במוקד עכשיו" (top 5 with a status or shared room, rich cards), filter pills, compact rows for the rest.
 
 ## Privacy and consent
-- LinkedIn URL is optional everywhere (onboarding, profile). Location and discovery do not start until the transparency notice was acknowledged on the device (privacyAck in App.tsx; the onboarding button counts). Copy lives in PrivacyNotice.tsx (VISIBLE_NOTICE / LOCATION_NOTICE / ROOM_NOTICE + the PrivacySheet policy): change the 400 m / 45 min there too.
+- LinkedIn URL is optional everywhere (onboarding, profile). Location and discovery do not start until the transparency notice was acknowledged on the device (privacyAck in App.tsx; the onboarding button counts). Copy lives in PrivacyNotice.tsx (VISIBLE_NOTICE / LOCATION_NOTICE / ROOM_NOTICE + the PrivacySheet policy): change the 400 m / 60 min there too.
 - Account deletion: DeleteAccountSheet (Profile) -> storage cleanup -> delete_own_account -> sign out.
 
 ## Live status ("מה הקטע שלך כרגע?")

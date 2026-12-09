@@ -16,6 +16,9 @@ export interface MyProfile {
   /** Server-side "saw the walkthrough" flag. Missing until the has_seen_guide migration is applied. */
   has_seen_guide?: boolean;
   is_visible: boolean;
+  /** Freeze mode (v2_foundation.sql): hidden and blind while set; frozen_until thaws by itself. */
+  frozen_until?: string | null;
+  frozen_manual?: boolean;
   lat: number | null;
   lng: number | null;
   last_seen_at: string;
@@ -38,6 +41,10 @@ export interface NearbyUser extends PublicProfile {
   distance_m: number;
   /** Minutes since they were last seen (the radar only lists the last 45). */
   active_minutes?: number;
+  /** 1 = right next to you, 2 = same building / area, 3 = on campus (v2_foundation.sql). The server sends nothing finer. */
+  proximity?: 1 | 2 | 3;
+  /** Names of circles we are both in (up to 3). */
+  shared_circles?: string[];
 }
 
 export interface ConnectionRequest {

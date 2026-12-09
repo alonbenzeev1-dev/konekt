@@ -25,11 +25,11 @@ export function proximityScore(m: number): number {
   return 0;
 }
 
-/** Freshness, 0-20: full within 10 minutes ("פעיל עכשיו"), then linear down to 0 at 45. */
+/** Freshness, 0-20: full within 10 minutes ("פעיל עכשיו"), then linear down to 0 at 60. */
 export function freshnessScore(mins: number): number {
   if (mins <= 10) return 20;
-  if (mins >= 45) return 0;
-  return lerp(mins, 10, 45, 20, 0);
+  if (mins >= 60) return 0;
+  return lerp(mins, 10, 60, 20, 0);
 }
 
 export interface RankContext {

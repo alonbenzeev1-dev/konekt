@@ -6,7 +6,7 @@ import { TagChips } from './TagChips';
 /** Human proximity instead of raw meters: indoor GPS is fuzzy, and an exact number says more than we should. */
 export const proximityLabel = (m: number) => (m <= 60 ? 'ממש לידך' : m <= 150 ? 'בבניין / באזור' : 'בקמפוס');
 
-/** "פעיל עכשיו" up to 10 minutes, then "לפני X דק׳" (the radar lists the last 45). null = unknown (the profile preview). */
+/** "פעיל עכשיו" up to 10 minutes, then "לפני X דק׳" (the radar lists the last 60). null = unknown (the profile preview). */
 export const activityLabel = (mins?: number | null) => (mins == null ? null : mins <= 10 ? 'פעיל עכשיו' : `לפני ${mins} דק׳`);
 
 export function DistancePill({ meters, activeMinutes }: { meters: number; activeMinutes?: number | null }) {

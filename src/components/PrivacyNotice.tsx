@@ -4,7 +4,7 @@ import { BottomSheet } from './BottomSheet';
 
 /** The two sentences every consent point repeats, so the wording cannot drift between screens. */
 export const VISIBLE_NOTICE = 'השם הפרטי, התמונה ושורת התיאור שלכם גלויים לאנשים פעילים סביבכם ולחברי החדרים שאתם בהם. קישורי LinkedIn ו-Instagram נחשפים רק באישור שלכם.';
-export const LOCATION_NOTICE = 'המיקום משמש אך ורק לגילוי בזמן אמת עד 400 מטר, למי שפעיל ב-45 הדקות האחרונות. לא נשמרת היסטוריית מיקום: הקואורדינטות נמחקות אוטומטית אחרי 45 דקות, ואפשר להיעלם בכל רגע.';
+export const LOCATION_NOTICE = 'המיקום משמש אך ורק לגילוי בזמן אמת עד 400 מטר, למי שפעיל ב-60 הדקות האחרונות. לא נשמרת היסטוריית מיקום: הקואורדינטות נמחקות אוטומטית אחרי 60 דקות, ואפשר להיעלם בכל רגע.';
 export const ROOM_NOTICE = 'בחדר, השם הפרטי, התמונה ושורת התיאור שלכם גלויים לחבריו הפעילים. המיקום שלכם לא משותף בחדר. LinkedIn ו-Instagram רק אם תבחרו לשתף בו.';
 
 const ACK_KEY = 'konekt-privacy-ack-v1';
@@ -54,8 +54,8 @@ export function PrivacySheet({ open, onClose }: { open: boolean; onClose: () => 
         </Section>
 
         <Section icon={<MapPin size={15} />} title="מיקום: נוכחות זמנית בלבד">
-          <p>כשאתם גלויים בסביבה, המיקום האחרון שלכם נשמר כדי להראות אתכם למי שנמצא עד <span className="font-bold text-ink">400 מטר</span> ופעיל <span className="font-bold text-ink">ב-45 הדקות האחרונות</span>.</p>
-          <p>אין היסטוריית מיקום: נשמר רק המיקום הנוכחי, והוא נמחק אוטומטית אחרי <span className="font-bold text-ink">45 דקות</span> בלי פעילות. אף אחד לא רואה מיקום מדויק, רק תיאור כמו ״ממש לידך״ או ״בקמפוס״.</p>
+          <p>כשאתם גלויים בסביבה, המיקום האחרון שלכם נשמר כדי להראות אתכם למי שנמצא עד <span className="font-bold text-ink">400 מטר</span> ופעיל <span className="font-bold text-ink">ב-60 הדקות האחרונות</span>.</p>
+          <p>אין היסטוריית מיקום: נשמר רק המיקום הנוכחי, והוא נמחק אוטומטית אחרי <span className="font-bold text-ink">60 דקות</span> בלי פעילות. אף אחד לא רואה מיקום מדויק, רק תיאור כמו ״ממש לידך״ או ״בקמפוס״.</p>
           <p>כיבוי ״גלוי בסביבה״ מפסיק את הגילוי מיד.</p>
         </Section>
 
