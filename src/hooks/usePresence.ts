@@ -1,27 +1,32 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useState } from 'react';
 import { supabase } from '../lib/supabase';
-import { distanceMeters } from '../lib/geo';
 
 export interface Coords { lat: number; lng: number; accuracy: number }
 export type GeoStatus = 'idle' | 'locating' | 'ok' | 'denied' | 'unavailable';
 
-const MIN_MOVE_M = 8;          // write to DB if moved more than this…
-const MIN_WRITE_MS = 20_000;   // …or this much time passed
-const HEARTBEAT_MS = 60_000;   // keep last_seen_at fresh (radar presence expires after 45 min)
-
 /**
- * GPS watcher + presence writer. Runs only while `visible` (גלוי בסביבה)
- * and the tab is visible — "discoverable whenever the app is open".
+ * One position fix when the app opens, when it comes back to the foreground, and when the person refreshes
+ * (button or pull down). No GPS watching and no background heartbeat: between fixes nothing is read or written.
+ * The server remembers that position for 60 minutes.
  */
 export function usePresence(userId: string | null, visible: boolean) {
   const [coords, setCoords] = useState<Coords | null>(null);
   const [status, setStatus] = useState<GeoStatus>('idle');
-  const [pageVisible, setPageVisible] = useState(() => document.visibilityState === "visible");
-  const lastWrite = useRef<{ lat: number; lng: number; at: number } | null>(null);
-  const latest = useRef<Coords | null>(null);
+  const [lastFixAt, setLastFixAt] = useState<number | null>(null);
+  const [pageVisible, setPageVisible] = useState(() => document.visibilityState === 'visible');
   const [attempt, setAttempt] = useState(0);
 
-  // Allowed in the browser / phone settings while the app is open: start again by itself
+  useEffect(() => {
+    const onVis = () => setPageVisible(document.visibilityState === 'visible');
+    document.addEventListener('visibilitychange', onVis);
+    window.addEventListener('pageshow', onVis); // restored from the back/forward cache
+    return () => {
+      document.removeEventListener('visibilitychange', onVis);
+      window.removeEventListener('pageshow', onVis);
+    };
+  }, []);
+
+  // Allowed in the browser / phone settings while the app is open: take a fix by itself
   useEffect(() => {
     let st: PermissionStatus | null = null;
     navigator.permissions?.query({ name: 'geolocation' }).then((s) => {
@@ -36,69 +41,43 @@ export function usePresence(userId: string | null, visible: boolean) {
   }, []);
 
   useEffect(() => {
-    const onVis = () => setPageVisible(document.visibilityState === 'visible');
-    document.addEventListener('visibilitychange', onVis);
-    window.addEventListener('pageshow', onVis); // restored from the back/forward cache
-    return () => {
-      document.removeEventListener('visibilitychange', onVis);
-      window.removeEventListener('pageshow', onVis);
-    };
-  }, []);
-
-  useEffect(() => {
     if (!userId || !visible || !pageVisible) return;
     if (!('geolocation' in navigator)) {
       setStatus('unavailable');
       return;
     }
     setStatus((s) => (s === 'ok' ? s : 'locating'));
+    let live = true;
 
-    const write = async (c: Coords, force = false) => {
-      const prev = lastWrite.current;
-      const now = Date.now();
-      if (
-        !force && prev &&
-        now - prev.at < MIN_WRITE_MS &&
-        distanceMeters(prev.lat, prev.lng, c.lat, c.lng) < MIN_MOVE_M
-      ) return;
-      lastWrite.current = { lat: c.lat, lng: c.lng, at: now };
+    const onPos = async (pos: GeolocationPosition) => {
+      if (!live) return;
+      const c = { lat: pos.coords.latitude, lng: pos.coords.longitude, accuracy: pos.coords.accuracy };
+      setCoords(c);
+      setStatus('ok');
+      setLastFixAt(Date.now());
       const { error } = await supabase
         .from('profiles')
         .update({ lat: c.lat, lng: c.lng, last_seen_at: new Date().toISOString() })
         .eq('id', userId);
       if (error) console.warn('presence write failed', error.message);
     };
-
-    const onPos = (pos: GeolocationPosition, force = false) => {
-      const c = { lat: pos.coords.latitude, lng: pos.coords.longitude, accuracy: pos.coords.accuracy };
-      latest.current = c;
-      setCoords(c);
-      setStatus('ok');
-      void write(c, force);
+    const onErr = (err: GeolocationPositionError) => {
+      if (live) setStatus(err.code === err.PERMISSION_DENIED ? 'denied' : 'unavailable');
     };
-    const onErr = (err: GeolocationPositionError) => setStatus(err.code === err.PERMISSION_DENIED ? 'denied' : 'unavailable');
 
-    // Opening / resuming the app: take a quick fix and force a write, so last_seen_at is fresh straight away
-    // (nearby results need a heartbeat from the last 5 minutes, and nothing runs while the page is hidden).
-    navigator.geolocation.getCurrentPosition((pos) => onPos(pos, true), onErr, { enableHighAccuracy: false, maximumAge: 60_000, timeout: 15_000 });
-    const watchId = navigator.geolocation.watchPosition((pos) => onPos(pos), onErr, {
+    // a manual refresh asks for a brand-new fix; opening or returning to the app may reuse one from the last minute
+    navigator.geolocation.getCurrentPosition((p) => void onPos(p), onErr, {
       enableHighAccuracy: true,
-      maximumAge: 10_000,
-      timeout: 30_000,
+      maximumAge: attempt === 0 ? 60_000 : 0,
+      timeout: 15_000,
     });
-
-    const beat = setInterval(() => {
-      if (latest.current) void write(latest.current, true);
-    }, HEARTBEAT_MS);
-
     return () => {
-      navigator.geolocation.clearWatch(watchId);
-      clearInterval(beat);
+      live = false;
     };
   }, [userId, visible, pageVisible, attempt]);
 
-  /** "Try again" button: asks for a fresh fix (the prompt shows again where the browser still allows it). */
+  /** "Refresh" / "try again": a new fix (the prompt shows again where the browser still allows it). */
   const retry = () => setAttempt((n) => n + 1);
 
-  return { coords, status, retry };
+  return { coords, status, retry, lastFixAt };
 }

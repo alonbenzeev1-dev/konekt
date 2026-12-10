@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { CircleHelp, Loader2 } from 'lucide-react';
+import { CircleHelp, Loader2, Snowflake } from 'lucide-react';
 import { Wordmark } from './components/Logo';
-import { VisibilityToggle } from './components/VisibilityToggle';
+import { CodeJoinSheet, type CodeTarget } from './components/CodeJoinSheet';
+import { isFrozen } from './components/FreezeCard';
 import { HowItWorksModal } from './components/HowItWorksModal';
 import { JoinInvite } from './components/JoinInvite';
 import { InstallPwaBanner } from './components/InstallPwaBanner';
@@ -25,7 +26,9 @@ import { useGroupCandidates } from './hooks/useGroupCandidates';
 import { useGuide } from './hooks/useGuide';
 import { useNow } from './hooks/useNow';
 import { isConfigured, providerIdentity, supabase } from './lib/supabase';
-import { fetchMyProfile, setVisible } from './lib/profile';
+import { fetchMyProfile } from './lib/profile';
+import { activeActivity, type ActivityKey } from './lib/activity';
+import { capturePendingSpace, clearPendingSpace, getActiveSpace, getPendingSpace, setActiveSpace } from './lib/space';
 import { subscribeToPush, toast } from './lib/notify';
 import { readPrivacyAck, writePrivacyAck } from './components/PrivacyNotice';
 import { msLeft } from './lib/time';
@@ -46,6 +49,7 @@ export default function App() {
 
 function ConfiguredApp() {
   useState(capturePendingJoin); // ?join=<code>: remembered now, used after sign-in / onboarding
+  useState(capturePendingSpace); // ?space=<code>: the same, for a place (a room, a lecture hall)
   const [boot, setBoot] = useState<Boot>({ stage: 'loading' });
   const [profile, setProfile] = useState<MyProfile | null>(null);
 
@@ -139,16 +143,22 @@ function Main({ profile, onProfile, onSignedOut }: { profile: MyProfile; onProfi
   const [chatId, setChatId] = useState<string | null>(() => parseDeepLink(location.href).chat);
   const [groupId, setGroupId] = useState<string | null>(null);
   const guide = useGuide(profile, onProfile); // first time in the app, remembered on the profile
-  const visible = profile.is_visible;
+  const now = useNow(15_000);
+  const frozen = isFrozen(profile, now); // hidden and blind (v2): the radar and circle discovery lock, chats stay
+  const visible = profile.is_visible && !frozen;
 
   const [privacyAck, setPrivacyAck] = useState(readPrivacyAck);
   const live = visible && privacyAck; // no GPS and no discovery until the transparency notice was acknowledged
-  const { coords, status: geo, retry: retryGeo } = usePresence(profile.id, live);
+  const { coords, status: geo, retry: retryGeo, lastFixAt } = usePresence(profile.id, live);
   const { users, campusCount, scanned } = useNearby(coords, live);
   const inbox = useInbox(profile.id);
   const groups = useGroups(profile.id, groupId);
   const candidates = useGroupCandidates(profile.id, inbox, visible ? users : []);
-  const now = useNow(15_000);
+
+  // the active space (a circle joined with a place code) and the code entry sheet
+  const [activeSpaceId, setActiveSpaceId] = useState<string | null>(getActiveSpace);
+  const [codeOpen, setCodeOpen] = useState(false);
+  const [codeInitial, setCodeInitial] = useState<CodeTarget | null>(null);
 
   useEffect(() => {
     void subscribeToPush(profile.id);
@@ -178,18 +188,37 @@ function Main({ profile, onProfile, onSignedOut }: { profile: MyProfile; onProfi
     return () => navigator.serviceWorker.removeEventListener('message', onMsg);
   }, []);
 
-  const toggle = useCallback(
-    async (on: boolean) => {
+  // a ?space= QR / link brought me here: offer to join that place (once)
+  useEffect(() => {
+    const code = getPendingSpace();
+    if (!code) return;
+    clearPendingSpace();
+    setCodeInitial({ kind: 'space', code });
+    setCodeOpen(true);
+  }, []);
+
+  const spaceGroup = activeSpaceId ? groups.groups.find((g) => g.id === activeSpaceId) : undefined;
+  const activeSpace = spaceGroup ? { id: spaceGroup.id, name: spaceGroup.name } : null;
+  const campusName = groups.groups.find((g) => g.kind === 'university')?.name ?? null;
+  const clearSpace = () => {
+    setActiveSpace(null);
+    setActiveSpaceId(null);
+  };
+
+  /** "פתוח לפעילות": optimistic, rolled back if the server says no. */
+  const setActivity = useCallback(
+    async (key: ActivityKey | null) => {
       const prev = profile;
-      onProfile({ ...profile, is_visible: on });
-      try { navigator.vibrate?.(25); } catch { /* noop */ }
-      try {
-        await setVisible(profile.id, on);
-        toast(on ? 'גלוי בסביבה — אנשים לידך רואים אותך' : 'מוסתר — אף אחד לא רואה אותך', on ? 'success' : 'info');
-      } catch {
+      onProfile({ ...profile, open_activity: key, open_activity_until: key ? new Date(Date.now() + 2 * 3600_000).toISOString() : null });
+      try { navigator.vibrate?.(20); } catch { /* noop */ }
+      const { data, error } = await supabase.rpc('set_open_activity', { p_activity: key ?? 'off' });
+      if (error) {
         onProfile(prev);
-        toast('לא הצלחנו לעדכן', 'error');
+        toast(error.message.includes('frozen') ? 'הפשירו את החשבון כדי לסמן פעילות' : 'לא הצלחנו לעדכן. נסו שוב.', 'error');
+        return;
       }
+      const row = (Array.isArray(data) ? data[0] : data) as { open_activity: string | null; open_activity_until: string | null } | undefined;
+      onProfile({ ...profile, open_activity: row?.open_activity ?? null, open_activity_until: row?.open_activity_until ?? null });
     },
     [profile, onProfile],
   );
@@ -223,11 +252,10 @@ function Main({ profile, onProfile, onSignedOut }: { profile: MyProfile; onProfi
   const nearbyIds = useMemo<ReadonlySet<string>>(() => new Set(visible ? users.map((u) => u.id) : []), [users, visible]);
 
   // frozen = hidden and blind; thawing is one tap (set_freeze 'off')
-  const frozen = !!profile.frozen_manual || (!!profile.frozen_until && Date.parse(profile.frozen_until) > now);
   const thaw = useCallback(async () => {
     const { error } = await supabase.rpc('set_freeze', { p_mode: 'off' });
     if (error) return toast('לא הצלחנו להפשיר. נסו שוב.', 'error');
-    onProfile({ ...profile, frozen_until: null, frozen_manual: false });
+    onProfile({ ...profile, frozen_until: null, frozen_manual: false, is_visible: true });
     toast('החשבון הופשר', 'success');
   }, [profile, onProfile]);
 
@@ -247,7 +275,14 @@ function Main({ profile, onProfile, onSignedOut }: { profile: MyProfile; onProfi
             >
               <CircleHelp size={19} />
             </button>
-            <VisibilityToggle on={visible} onChange={toggle} />
+            {frozen && (
+              <button
+                onClick={() => void thaw()}
+                className="flex min-h-[44px] items-center gap-1.5 rounded-xl border border-cta/40 bg-primary-soft px-3 text-sm font-bold text-cta-press active:scale-[0.97]"
+              >
+                <Snowflake size={15} /> מוקפא · הפשרה
+              </button>
+            )}
           </div>
         </div>
         {titles[tab] && <h1 className="mt-1 text-xl leading-tight font-extrabold text-ink">{titles[tab]}</h1>}
@@ -260,7 +295,19 @@ function Main({ profile, onProfile, onSignedOut }: { profile: MyProfile; onProfi
           <Radar
             myId={profile.id}
             visible={visible}
-            onShow={() => toggle(true)}
+            frozen={frozen}
+            onThaw={() => void thaw()}
+            myActivity={activeActivity(profile, now)}
+            myActivityUntil={profile.open_activity_until ?? null}
+            onSetActivity={setActivity}
+            activeSpace={activeSpace}
+            campusName={campusName}
+            onClearSpace={clearSpace}
+            onEnterCode={() => {
+              setCodeInitial(null);
+              setCodeOpen(true);
+            }}
+            lastFixAt={lastFixAt}
             geo={geo}
             users={users}
             scanned={scanned}
@@ -281,13 +328,25 @@ function Main({ profile, onProfile, onSignedOut }: { profile: MyProfile; onProfi
         {tab === 'circles' && <CirclesScreen myId={profile.id} groups={groups} candidates={candidates} onOpenGroup={setGroupId} frozen={frozen} onThaw={() => void thaw()} />}
         {tab === 'chats' && <ChatsScreen myId={profile.id} inbox={inbox} groups={groups} onOpenChat={setChatId} />}
         {tab === 'profile' && (
-          <Profile profile={profile} onProfile={onProfile} visible={visible} onToggle={toggle} onSignedOut={onSignedOut} />
+          <Profile profile={profile} onProfile={onProfile} onSignedOut={onSignedOut} />
         )}
       </main>
 
       <TabBar tab={tab} onTab={setTab} badges={badges} />
 
       <HowItWorksModal open={guide.open} onClose={guide.close} />
+      <CodeJoinSheet
+        open={codeOpen}
+        onClose={() => setCodeOpen(false)}
+        groups={groups}
+        initial={codeInitial}
+        onJoined={(id, name) => {
+          setActiveSpace(id);
+          setActiveSpaceId(id);
+          setTab('radar');
+          toast(`את/ה במרחב ${name}`, 'success');
+        }}
+      />
       <JoinInvite
         groups={groups}
         onJoined={(id) => {

@@ -40,6 +40,8 @@ interface Props {
   distanceM: number;
   /** Minutes since last seen (radar cards). */
   activeMinutes?: number | null;
+  /** "פתוח לפעילות": the label of the pill they switched on. */
+  activity?: string | null;
   live?: boolean;
   /** Makes the identity block tappable (the CTA below is separate). */
   onOpen?: () => void;
@@ -50,7 +52,7 @@ interface Props {
  * One student, exactly as others see them in סביבי. The profile preview renders this same component,
  * so "how you look" and "how you look to others" cannot drift apart.
  */
-export function StudentCard({ name, headline, headlineFallback, avatarUrl, tags, intent, distanceM, activeMinutes, live, onOpen, cta }: Props) {
+export function StudentCard({ name, headline, headlineFallback, avatarUrl, tags, intent, distanceM, activeMinutes, activity, live, onOpen, cta }: Props) {
   const identity = (
     <>
       <Avatar url={avatarUrl} name={name} size={60} live={live} />
@@ -72,6 +74,12 @@ export function StudentCard({ name, headline, headlineFallback, avatarUrl, tags,
         )}
         <span className="mt-2 flex flex-wrap items-center gap-1.5">
           <DistancePill meters={distanceM} activeMinutes={activeMinutes} />
+          {activity && (
+            <span className="inline-flex items-center gap-1.5 rounded-full border border-live/40 bg-live/10 px-2.5 py-1 text-[11px] leading-none font-bold whitespace-nowrap text-live">
+              <span className="h-1.5 w-1.5 rounded-full bg-live" />
+              פתוח/ה: {activity}
+            </span>
+          )}
         </span>
         <TagChips tags={tags} className="mt-1.5" />
       </span>

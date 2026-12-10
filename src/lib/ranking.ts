@@ -48,7 +48,7 @@ export interface Ranked {
 
 /** +20 for a live status (+10 more when it overlaps with mine), +15 for a shared room, plus proximity and freshness. */
 export function scoreUser(u: NearbyUser, ctx: RankContext, myWords: Set<string> = intentKeywords(ctx.myIntent)): Ranked {
-  const hasIntent = !!u.current_intent?.trim();
+  const hasIntent = !!u.current_intent?.trim() || !!u.open_activity; // a status, or the "open for an activity" pill
   const shared = ctx.sharedIds.has(u.id);
   let score = proximityScore(u.distance_m) + freshnessScore(u.active_minutes ?? 0);
   if (hasIntent) {
@@ -64,10 +64,10 @@ export function rankNearby(users: NearbyUser[], ctx: RankContext): Ranked[] {
   return users.map((u) => scoreUser(u, ctx, words)).sort((a, b) => b.score - a.score || a.user.distance_m - b.user.distance_m);
 }
 
-export type NearbyFilter = 'all' | 'intent' | 'room' | 'close';
+export type NearbyFilter = 'all' | 'intent' | 'room' | 'close' | 'space';
 
-export const matchesFilter = (r: Ranked, f: NearbyFilter) =>
-  f === 'all' || (f === 'intent' && r.hasIntent) || (f === 'room' && r.shared) || (f === 'close' && r.user.distance_m <= 60);
+export const matchesFilter = (r: Ranked, f: NearbyFilter, spaceIds?: ReadonlySet<string>) =>
+  f === 'all' || (f === 'intent' && r.hasIntent) || (f === 'room' && r.shared) || (f === 'close' && r.user.distance_m <= 60) || (f === 'space' && !!spaceIds?.has(r.user.id));
 
 export const SPOTLIGHT_MAX = 5;
 

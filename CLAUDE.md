@@ -23,10 +23,16 @@ Commands: `npm run dev`, `npm run build` (`tsc -b && vite build`; must be clean 
 - `supabase/migrations/v2_foundation.sql` v2 step 1: freeze mode (set_freeze, profiles.frozen_until / frozen_manual, hidden + blind, chats stay), get_nearby_users with proximity 1-3 + shared_circles (never meters, 60 min window), contact_vault + share_contacts / get_shared_contacts (a value leaves the vault only after the owner shares it inside an open chat), circles (groups.kind / space_code / is_open, starter TAU circles, list_open_circles / join_circle / join_space / resolve_space)
 - `supabase/migrations/v2_message_requests.sql` v2 step 3: send_message_request (1-120 chars, server decides "nearby" vs "circle" source, must be within 400 m or share a circle), ignore_request (silent: the sender's row disappears), connection_requests.source / source_group_id / status 'ignored'
 - `supabase/migrations/v2_circles.sql` v2 step 4: get_group_members caps an OPEN circle at its 300 most recent joiners (+ me), my_circle_counts() gives the real head-counts
+- `supabase/migrations/v2_activity.sql` v2 step 5: profiles.open_activity (+ _until) and set_open_activity (one pill from a fixed list, 2 hours, not while frozen), get_nearby_users returns open_activity, set_freeze('off') also sets is_visible, people who had hidden themselves become manually frozen
 - `supabase/migrations/current_intent.sql` profiles.current_intent (+ current_intent_at set by a trigger); get_nearby_users / get_group_members / get_public_profiles return it while fresh (8 h)
 - `supabase/migrations/campus_tags.sql` profiles.tags (max 3) + get_nearby_users returning tags
 - `supabase/functions/` import-avatar, send-push (Web Push; replaces the old `push`)
 - `supabase/migrations/push_subscriptions.sql` push_subscriptions (RLS own rows) + save_push_subscription RPC
+
+## סביבי and freeze (v2)
+- Location is read ONCE per open / return to the foreground / refresh (button or pull down): usePresence has no watchPosition and no heartbeat; the server remembers the position 60 minutes. Header (SpaceHeader): the active space (the campus, or a room joined with a code), "updated N minutes ago", refresh, code entry (CodeJoinSheet: place code, invite code, or a pasted link). `?space=<code>` (lib/space.ts) joins a place (resolve_space / join_space) and makes it the active space; the radar then has a "בחדר" filter.
+- "פתוח לפעילות" (ActivityPills): one pill from lib/activity.ts (keys stored by the server), 2 hours, shown on cards and counted like a live status in ranking.
+- Freeze (FreezeCard in Profile) replaced the old visible switch: "פעיל" / "מוקפא" for 4 hours (thaws by the clock) or until thawed by hand. Frozen = hidden from others and locked for me (radar lock card, circle discovery lock, no new requests; chats stay). `visible` in App = is_visible && !frozen.
 
 ## Circles (v2)
 - מעגלים tab: my circles as a horizontal row of cards, then open circles to join (list_open_circles / join_circle: the university, faculties, clubs, interests seeded by v2_foundation.sql). A frozen person sees a lock card with a one-tap thaw (set_freeze 'off').

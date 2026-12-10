@@ -54,9 +54,9 @@ export function PrivacySheet({ open, onClose }: { open: boolean; onClose: () => 
         </Section>
 
         <Section icon={<MapPin size={15} />} title="מיקום: נוכחות זמנית בלבד">
-          <p>כשאתם גלויים בסביבה, המיקום האחרון שלכם נשמר כדי להראות אתכם למי שנמצא עד <span className="font-bold text-ink">400 מטר</span> ופעיל <span className="font-bold text-ink">ב-60 הדקות האחרונות</span>.</p>
+          <p>כשהחשבון פעיל, המיקום האחרון שלכם נשמר כדי להראות אתכם למי שנמצא עד <span className="font-bold text-ink">400 מטר</span> ופעיל <span className="font-bold text-ink">ב-60 הדקות האחרונות</span>.</p>
           <p>אין היסטוריית מיקום: נשמר רק המיקום הנוכחי, והוא נמחק אוטומטית אחרי <span className="font-bold text-ink">60 דקות</span> בלי פעילות. אף אחד לא רואה מיקום מדויק, רק תיאור כמו ״ממש לידך״ או ״בקמפוס״.</p>
-          <p>כיבוי ״גלוי בסביבה״ מפסיק את הגילוי מיד.</p>
+          <p>המיקום נקרא רק כשפותחים את האפליקציה או כשמרעננים, ולא ברקע. הקפאת החשבון (בפרופיל) מסתירה אתכם מיד ונועלת את הגילוי גם אצלכם.</p>
         </Section>
 
         <Section icon={<Eye size={15} />} title="מי רואה מה">

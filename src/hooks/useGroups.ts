@@ -145,6 +145,28 @@ export function useGroups(userId: string | null, activeGroupId: string | null) {
     return (Array.isArray(data) ? data : []) as OpenCircle[];
   }, []);
 
+  /** What a place code (?space=) leads to, before joining. null = no such place (or the migration is missing). */
+  const resolveSpace = useCallback(async (code: string) => {
+    const { data, error } = await supabase.rpc('resolve_space', { p_code: code });
+    if (error) return null;
+    return ((Array.isArray(data) ? data[0] : data) as
+      | { id: string; name: string; description: string | null; kind: string; member_count: number; already_member: boolean; locked: boolean }
+      | undefined) ?? null;
+  }, []);
+
+  /** Join through a place code; resolves once the circle is loaded. */
+  const joinSpace = useCallback(
+    async (code: string): Promise<Result & { id?: string }> => {
+      const { data, error } = await supabase.rpc('join_space', { p_code: code });
+      if (error) return { error: error.message };
+      const g = data as Group;
+      createdByMe.current.add(g.id);
+      await load();
+      return { error: null, id: g.id };
+    },
+    [load],
+  );
+
   /** Join an open circle; resolves once it is loaded and ready to open. */
   const joinCircle = useCallback(
     async (circleId: string): Promise<Result & { id?: string }> => {
@@ -558,6 +580,8 @@ export function useGroups(userId: string | null, activeGroupId: string | null) {
     counts,
     listOpenCircles,
     joinCircle,
+    resolveSpace,
+    joinSpace,
     refresh: load,
     refreshMembers: loadMembers,
   };

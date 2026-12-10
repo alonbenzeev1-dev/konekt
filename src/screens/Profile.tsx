@@ -6,7 +6,7 @@ import { StudentCard, ctaBase } from '../components/StudentCard';
 import { CAMPUS_TAGS, MAX_TAGS } from '../lib/tags';
 import { TypewriterInput } from '../components/TypewriterInput';
 import { activeIntent } from '../lib/intent';
-import { VisibilityToggle } from '../components/VisibilityToggle';
+import { FreezeCard } from '../components/FreezeCard';
 import { PushCard } from '../components/PushCard';
 import { AppQrButton } from '../components/AppQrSheet';
 import { DeleteAccountSheet } from '../components/DeleteAccountSheet';
@@ -21,12 +21,10 @@ import type { MyProfile } from '../lib/types';
 interface Props {
   profile: MyProfile;
   onProfile: (p: MyProfile) => void;
-  visible: boolean;
-  onToggle: (v: boolean) => void;
   onSignedOut: () => void;
 }
 
-export function Profile({ profile, onProfile, visible, onToggle, onSignedOut }: Props) {
+export function Profile({ profile, onProfile, onSignedOut }: Props) {
   const [name, setName] = useState(profile.first_name);
   const [headline, setHeadline] = useState(profile.headline ?? '');
   const [intent, setIntent] = useState(activeIntent(profile) ?? '');
@@ -244,14 +242,7 @@ export function Profile({ profile, onProfile, visible, onToggle, onSignedOut }: 
         </button>
       </section>
 
-      <section className="card flex items-center justify-between gap-3 rounded-3xl p-5">
-        <div>
-          <p className="font-bold text-ink">נראות בסביבה</p>
-          <p className="text-xs text-muted">{visible ? 'אנשים ברדיוס 400 מ׳ רואים אותך' : 'אף אחד לא רואה אותך כרגע'}</p>
-          <p className="mt-0.5 text-[11px] text-muted">השאר מיקום פעיל כדי שחברים בקמפוס יראו אותך</p>
-        </div>
-        <VisibilityToggle on={visible} onChange={onToggle} />
-      </section>
+      <FreezeCard profile={profile} onProfile={onProfile} />
 
       <PushCard userId={profile.id} />
 

@@ -1,13 +1,17 @@
-import { useMemo, useState, type ReactNode } from 'react';
-import { Clock, EyeOff, Loader2, MapPinOff, MessageCircle, Send, Share2, Users } from 'lucide-react';
+import { useEffect, useMemo, useState, type ReactNode } from 'react';
+import { Clock, Loader2, MapPinOff, MessageCircle, RefreshCw, Send, Share2, Snowflake, Users } from 'lucide-react';
 import { Avatar } from '../components/Avatar';
 import { TagChips } from '../components/TagChips';
 import { NearbySkeleton } from '../components/Skeleton';
 import { IntentBar } from '../components/IntentBar';
-import { StudentCard, activityLabel, ctaBase, proximityLabel } from '../components/StudentCard';
+import { StudentCard, activityLabel as freshnessLabel, ctaBase, proximityLabel } from '../components/StudentCard';
 import { BottomSheet } from '../components/BottomSheet';
 import { LocationConsentCard } from '../components/PrivacyNotice';
+import { ActivityPills } from '../components/ActivityPills';
 import { AppQrButton } from '../components/AppQrSheet';
+import { SpaceHeader } from '../components/SpaceHeader';
+import { usePullToRefresh } from '../hooks/usePullToRefresh';
+import { activeActivity, activityLabel, type ActivityKey } from '../lib/activity';
 import { FEW_PEOPLE, RADIUS_M } from '../hooks/useNearby';
 import { toast } from '../lib/notify';
 import { intentIcebreaker } from '../lib/intent';
@@ -22,7 +26,20 @@ import type { NearbyUser } from '../lib/types';
 interface Props {
   myId: string;
   visible: boolean;
-  onShow: () => void;
+  /** Frozen = hidden and blind: this screen is locked until the person thaws (visible is then false). */
+  frozen?: boolean;
+  onThaw?: () => void;
+  /** "פתוח לפעילות": my own pill and how to change it. */
+  myActivity?: ActivityKey | null;
+  myActivityUntil?: string | null;
+  onSetActivity?: (key: ActivityKey | null) => Promise<void>;
+  /** The space I am in (a room joined with a code), or null for the campus, and what to call the campus. */
+  activeSpace?: { id: string; name: string } | null;
+  campusName?: string | null;
+  onClearSpace?: () => void;
+  onEnterCode?: () => void;
+  /** When my position was last read (it is read on open and on refresh, not in the background). */
+  lastFixAt?: number | null;
   geo: GeoStatus;
   users: NearbyUser[];
   /** First scan finished (skeleton cards until then). */
@@ -41,9 +58,10 @@ interface Props {
   onOpenChat: (chatId: string) => void;
 }
 
-export function Radar({ myId, visible, onShow, geo, users, scanned, campusCount, inbox, groups, privacyAck, onPrivacyAck, onRetryGeo, myIntent, onSaveIntent, onOpenChat }: Props) {
+export function Radar({ myId, visible, frozen = false, onThaw = () => undefined, myActivity = null, myActivityUntil = null, onSetActivity = async () => undefined, activeSpace = null, campusName = null, onClearSpace = () => undefined, onEnterCode = () => undefined, lastFixAt = null, geo, users, scanned, campusCount, inbox, groups, privacyAck, onPrivacyAck, onRetryGeo, myIntent, onSaveIntent, onOpenChat }: Props) {
   const [selected, setSelected] = useState<NearbyUser | null>(null);
   const [filter, setFilter] = useState<NearbyFilter>('all');
+  const [activityBusy, setActivityBusy] = useState(false);
 
   // people who share at least one of my rooms
   const sharedIds = useMemo(() => {
@@ -51,28 +69,62 @@ export function Radar({ myId, visible, onShow, geo, users, scanned, campusCount,
     for (const g of groups.groups) for (const m of groups.members[g.id] ?? []) if (m.member_id !== myId) s.add(m.member_id);
     return s;
   }, [groups.groups, groups.members, myId]);
+  // members of the room I am in right now (the active space): the "בחדר" filter
+  const spaceIds = useMemo(() => {
+    const s = new Set<string>();
+    if (activeSpace) for (const m of groups.members[activeSpace.id] ?? []) if (m.member_id !== myId) s.add(m.member_id);
+    return s;
+  }, [activeSpace, groups.members, myId]);
+  useEffect(() => setFilter(activeSpace ? 'space' : 'all'), [activeSpace]);
   const ranked = useMemo(() => rankNearby(users, { myIntent, sharedIds }), [users, myIntent, sharedIds]);
   const counts = useMemo(
-    () => ({ all: ranked.length, intent: ranked.filter((r) => matchesFilter(r, 'intent')).length, room: ranked.filter((r) => matchesFilter(r, 'room')).length, close: ranked.filter((r) => matchesFilter(r, 'close')).length }),
-    [ranked],
+    () => ({
+      all: ranked.length,
+      intent: ranked.filter((r) => matchesFilter(r, 'intent')).length,
+      room: ranked.filter((r) => matchesFilter(r, 'room')).length,
+      close: ranked.filter((r) => matchesFilter(r, 'close')).length,
+      space: ranked.filter((r) => matchesFilter(r, 'space', spaceIds)).length,
+    }),
+    [ranked, spaceIds],
   );
-  const { spotlight, rest } = useMemo(() => splitTiers(ranked.filter((r) => matchesFilter(r, filter))), [ranked, filter]);
+  const { spotlight, rest } = useMemo(() => splitTiers(ranked.filter((r) => matchesFilter(r, filter, spaceIds))), [ranked, filter, spaceIds]);
   const live = visible && geo === 'ok';
   const locating = visible && (geo === 'idle' || geo === 'locating');
+  const pull = usePullToRefresh(onRetryGeo, visible && privacyAck);
+  const myPill = activeActivity({ open_activity: myActivity, open_activity_until: myActivityUntil });
+  const pick = async (k: ActivityKey | null) => {
+    setActivityBusy(true);
+    await onSetActivity(k);
+    setActivityBusy(false);
+  };
 
   return (
     <div className="px-4 pt-4 pb-6">
+      {pull > 0 && (
+        <div aria-hidden className="pointer-events-none flex justify-center pb-2" style={{ opacity: pull }}>
+          <RefreshCw size={18} className="text-cta" style={{ transform: `rotate(${Math.round(pull * 270)}deg)` }} />
+        </div>
+      )}
+      <SpaceHeader
+        label={activeSpace ? activeSpace.name : campusName ? `סביבת ${campusName}` : 'סביבי'}
+        isRoom={!!activeSpace}
+        onClear={onClearSpace}
+        onRefresh={onRetryGeo}
+        onEnterCode={onEnterCode}
+        lastFixAt={visible ? lastFixAt : null}
+      />
       <LiveStatusCard live={live} locating={locating} scanned={scanned} nearby={users.length} campusCount={campusCount} />
       {visible && <IntentBar saved={myIntent} onSave={onSaveIntent} />}
+      {visible && privacyAck && <ActivityPills current={myPill} until={myActivityUntil} busy={activityBusy} onPick={(k) => void pick(k)} />}
 
       {visible && !privacyAck ? (
         <LocationConsentCard onAck={onPrivacyAck} />
       ) : !visible ? (
         <StateCard
-          icon={<EyeOff size={24} />}
-          title="את/ה מוסתר/ת"
-          body="אף אחד לא רואה אותך בסביבה, וגם את/ה לא רואה אחרים. בקשות וצ׳אטים קיימים ממשיכים לעבוד."
-          action={<button onClick={onShow} className="btn-primary mt-4 px-6 py-3">להופיע בסביבה</button>}
+          icon={<Snowflake size={24} />}
+          title={frozen ? 'החשבון מוקפא' : 'הסביבה כבויה'}
+          body="אף אחד לא רואה אותך בסביבי, וגם את/ה לא רואה אחרים. שיחות קיימות ממשיכות כרגיל, בלי בקשות חדשות."
+          action={<button onClick={onThaw} className="btn-primary mt-4 min-h-[44px] px-6 py-3">הפשר עכשיו</button>}
         />
       ) : geo === 'denied' ? (
         <StateCard
@@ -114,7 +166,7 @@ export function Radar({ myId, visible, onShow, geo, users, scanned, campusCount,
                 </section>
               )}
 
-              <FilterBar value={filter} onChange={setFilter} counts={counts} />
+              <FilterBar value={filter} onChange={setFilter} counts={counts} withSpace={!!activeSpace} />
 
               {rest.length > 0 && (
                 <ul className="divide-y divide-line overflow-hidden rounded-2xl border border-line bg-card" aria-label="בקמפוס">
@@ -132,7 +184,7 @@ export function Radar({ myId, visible, onShow, geo, users, scanned, campusCount,
                 </div>
               )}
               <p className="mt-4 px-3 text-center text-[11px] leading-relaxed text-muted">
-                הקישורים נחשפים רק באישור. אם מי שאישר בוחר להחליף, גם הקישור שלך ייחשף אליו.
+                פרטי קשר (LinkedIn, אינסטגרם, טלפון) משותפים רק בתוך שיחה שאושרה, ורק מה שבחרתם.
               </p>
             </>
           )}
@@ -211,7 +263,7 @@ function LiveStatusCard({
             ) : live || locating ? (
               'רגע, מחפשים סטודנטים קרובים'
             ) : (
-              'הדליקו ״גלוי בסביבה״ כדי לראות ולהיראות'
+              'החשבון פעיל: אנשים לידך רואים אותך ואתה רואה אותם'
             )}
           </p>
         </div>
@@ -238,6 +290,7 @@ function LiveStatusCard({
 
 /** A student in the feed: identity (tap for details) + one clear action. */
 const FILTERS: { key: NearbyFilter; label: string }[] = [
+  // ("בחדר" is added in front while I am in a room)
   { key: 'all', label: 'הכל' },
   { key: 'intent', label: 'עם סטטוס' },
   { key: 'room', label: 'מחדר משותף' },
@@ -245,10 +298,10 @@ const FILTERS: { key: NearbyFilter; label: string }[] = [
 ];
 
 /** One-tap filters: a horizontal row (44px tall hit areas, the visible pill is slimmer). */
-function FilterBar({ value, onChange, counts }: { value: NearbyFilter; onChange: (f: NearbyFilter) => void; counts: Record<NearbyFilter, number> }) {
+function FilterBar({ value, onChange, counts, withSpace }: { value: NearbyFilter; onChange: (f: NearbyFilter) => void; counts: Record<NearbyFilter, number>; withSpace: boolean }) {
   return (
     <div role="group" aria-label="סינון" className="-mx-4 mt-3 mb-1 flex gap-1.5 overflow-x-auto px-4 [scrollbar-width:none]">
-      {FILTERS.map((f) => {
+      {[...(withSpace ? [{ key: 'space' as NearbyFilter, label: 'בחדר' }] : []), ...FILTERS].map((f) => {
         const on = value === f.key;
         return (
           <button
@@ -272,7 +325,8 @@ function FilterBar({ value, onChange, counts }: { value: NearbyFilter; onChange:
 /** A scannable row: avatar, name, one line of headline (or their status), proximity. Tap for the full sheet. */
 function CompactRow({ ranked, onOpen }: { ranked: Ranked; onOpen: () => void }) {
   const u = ranked.user;
-  const line = u.headline?.trim() || 'סטודנט/ית בקמפוס';
+  const pill = activityLabel(u.open_activity);
+  const line = pill ? `פתוח/ה: ${pill}` : u.headline?.trim() || 'סטודנט/ית בקמפוס';
   return (
     <button onClick={onOpen} className="flex min-h-[64px] w-full items-center gap-3 px-3 py-2 text-start transition-colors active:bg-bg">
       <Avatar url={u.avatar_url} name={u.first_name} size={44} live={(u.active_minutes ?? 99) <= 10} />
@@ -295,6 +349,7 @@ function NearbyCard({ user, myId, inbox, onOpen, onOpenChat }: { user: NearbyUse
       intent={user.current_intent}
       distanceM={user.distance_m}
       activeMinutes={user.active_minutes}
+      activity={activityLabel(user.open_activity)}
       live
       onOpen={onOpen}
       cta={<ConnectCta user={user} myId={myId} inbox={inbox} onOpen={onOpen} onOpenChat={onOpenChat} />}
@@ -425,7 +480,7 @@ function PersonSheet({
             ))}
           </p>
         )}
-        <p className="mt-1.5 text-xs font-bold text-primary">{proximityLabel(user.distance_m)}{activityLabel(user.active_minutes) ? ` · ${activityLabel(user.active_minutes)}` : ''}</p>
+        <p className="mt-1.5 text-xs font-bold text-primary">{proximityLabel(user.distance_m)}{freshnessLabel(user.active_minutes) ? ` · ${freshnessLabel(user.active_minutes)}` : ''}</p>
       </div>
 
       <div className="mt-5">

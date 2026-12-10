@@ -19,6 +19,9 @@ export interface MyProfile {
   /** Freeze mode (v2_foundation.sql): hidden and blind while set; frozen_until thaws by itself. */
   frozen_until?: string | null;
   frozen_manual?: boolean;
+  /** "פתוח לפעילות": one quick pill for 2 hours (v2_activity.sql). */
+  open_activity?: string | null;
+  open_activity_until?: string | null;
   lat: number | null;
   lng: number | null;
   last_seen_at: string;
@@ -45,6 +48,8 @@ export interface NearbyUser extends PublicProfile {
   proximity?: 1 | 2 | 3;
   /** Names of circles we are both in (up to 3). */
   shared_circles?: string[];
+  /** "פתוח לפעילות" (v2_activity.sql): the pill they switched on, while it is valid. */
+  open_activity?: string | null;
 }
 
 export interface ConnectionRequest {
